@@ -199,10 +199,153 @@ function shoe(material, soleMat) {
 }
 
 
+// ---- sculpted head and hair ------------------------------------------------------
+const HEAD_CY = 0.105
+const g2 = (x, y, z, cx, cy, cz, sx, sy, sz) => Math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2 + ((z - cz) / sz) ** 2))
+// shape for a unit direction on the head sphere: axis scales plus a radial offset in metres
+function headShape(x, y, z) {
+  // narrower jaw and chin, flatter face, fuller back of the skull
+  const lower = Math.max(0, -y)
+  const sx = 0.86 * (1 - 0.32 * lower ** 1.4)
+  const sy = 1.12
+  const sz = z > 0 ? 1.0 - 0.06 * Math.max(0, z - 0.5) : 1.04 - 0.3 * lower * -z
+  let d = 0
+  d += 0.006 * (g2(x, y, z, 0.55, -0.08, 0.75, 0.2, 0.15, 0.25) + g2(x, y, z, -0.55, -0.08, 0.75, 0.2, 0.15, 0.25)) // cheekbones
+  d += 0.005 * g2(x, y, z, 0, 0.2, 0.95, 0.5, 0.07, 0.2) // brow ridge
+  d -= 0.008 * (g2(x, y, z, 0.33, 0.1, 0.93, 0.13, 0.08, 0.2) + g2(x, y, z, -0.33, 0.1, 0.93, 0.13, 0.08, 0.2)) // eye sockets
+  // nose: bridge rising to a rounded tip, with nostril wings
+  const noseProfile = 0.011 * g2(0, y, 0, 0, 0.02, 0, 1, 0.14, 1) + 0.024 * g2(0, y, 0, 0, -0.2, 0, 1, 0.09, 1)
+  d += noseProfile * Math.exp(-((x / (0.07 + 0.05 * Math.max(0, -y))) ** 2)) * Math.max(0, z - 0.75) * 4
+  d += 0.006 * (g2(x, y, z, 0.11, -0.24, 0.95, 0.06, 0.05, 0.2) + g2(x, y, z, -0.11, -0.24, 0.95, 0.06, 0.05, 0.2))
+  d += 0.005 * g2(x, y, z, 0, -0.43, 0.95, 0.2, 0.06, 0.2) // lips
+  d -= 0.002 * g2(x, y, z, 0, -0.48, 0.95, 0.22, 0.012, 0.2) // mouth line
+  d += 0.006 * g2(x, y, z, 0, -0.78, 0.6, 0.22, 0.12, 0.3) // chin
+  return { sx, sy, sz, d }
+}
+function shapeVertex(v, extra = 0) {
+  const n = v.clone().normalize()
+  const { sx, sy, sz, d } = headShape(n.x, n.y, n.z)
+  v.set(n.x * 0.1 * sx, n.y * 0.1 * sy, n.z * 0.1 * sz).addScaledVector(n, d + extra)
+  return n
+}
+function sculptHead(o) {
+  const g = new THREE.SphereGeometry(1, 96, 72)
+  const p = g.attributes.position
+  const v = new THREE.Vector3()
+  const base = new THREE.Color(o.skin)
+  const blush = base.clone().lerp(new THREE.Color('#c25a4a'), 0.22)
+  const stubble = base.clone().multiplyScalar(0.55).lerp(new THREE.Color(o.hair || '#222'), 0.35)
+  const shade = base.clone().multiplyScalar(0.82)
+  const cols = []
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    const n = shapeVertex(v)
+    p.setXYZ(i, v.x, v.y, v.z)
+    const c = base.clone()
+    c.lerp(blush, 0.7 * (g2(n.x, n.y, n.z, 0.5, -0.15, 0.8, 0.22, 0.15, 0.3) + g2(n.x, n.y, n.z, -0.5, -0.15, 0.8, 0.22, 0.15, 0.3)))
+    c.lerp(blush, 0.4 * g2(n.x, n.y, n.z, 0, -0.2, 0.95, 0.08, 0.06, 0.2)) // nose tip
+    c.lerp(shade, 0.5 * (g2(n.x, n.y, n.z, 0.33, 0.12, 0.93, 0.12, 0.07, 0.2) + g2(n.x, n.y, n.z, -0.33, 0.12, 0.93, 0.12, 0.07, 0.2))) // under the brow
+    if (o.beard) c.lerp(stubble, 0.75 * THREE.MathUtils.smoothstep(-n.y, 0.38, 0.55) * THREE.MathUtils.smoothstep(n.z, -0.3, 0.2) * (1 - g2(n.x, n.y, n.z, 0, -0.45, 1, 0.16, 0.05, 0.3)))
+    cols.push(c.r, c.g, c.b)
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3))
+  g.computeVertexNormals()
+  return g
+}
+// Hair follows the skull: a hairline across the forehead, over the ears, down to the nape.
+function sculptHair(style) {
+  const g = new THREE.SphereGeometry(1, 96, 72)
+  const p = g.attributes.position
+  const v = new THREE.Vector3()
+  const keep = []
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    const n = v.clone().normalize()
+    const back = THREE.MathUtils.smoothstep(-n.z, -0.85, 0.75)
+    // forehead hairline with a slight widow's peak, temples, then down to the nape
+    const line = THREE.MathUtils.lerp(0.52 - 0.05 * Math.exp(-((n.x / 0.15) ** 2)), -0.62, back)
+    const ear = Math.abs(n.x) > 0.72 && n.y < 0.22 && n.z > -0.45
+    const above = ear ? -1 : n.y - line
+    keep.push(above > -0.08)
+    let lift = 0.005 + 0.004 * Math.max(0, n.y)
+    // side part on the left, volume swept up and over to the right
+    const part = Math.exp(-(((n.x - 0.32) / 0.05) ** 2)) * THREE.MathUtils.smoothstep(n.z, -0.2, 0.4)
+    lift -= 0.004 * part
+    if (style === 'swoop') lift += 0.018 * THREE.MathUtils.smoothstep(n.y, 0.4, 0.9) * (0.5 + 0.5 * Math.max(0, n.z)) * (n.x < 0.32 ? 1 : 0.55) + 0.01 * g2(n.x, n.y, n.z, -0.05, 0.6, 0.75, 0.3, 0.18, 0.3)
+    if (style === 'bun') lift -= 0.002
+    // at the hairline the hair surface dips smoothly under the skin instead of ending in a ragged edge
+    const t = THREE.MathUtils.smoothstep(above, -0.04, 0.05)
+    shapeVertex(v, THREE.MathUtils.lerp(-0.004, lift * THREE.MathUtils.smoothstep(above, 0, 0.12) + 0.002, t))
+    p.setXYZ(i, v.x, v.y, v.z)
+  }
+  const idx = g.index.array
+  const out = []
+  for (let i = 0; i < idx.length; i += 3) if (keep[idx[i]] && keep[idx[i + 1]] && keep[idx[i + 2]]) out.push(idx[i], idx[i + 1], idx[i + 2])
+  g.setIndex(out)
+  g.computeVertexNormals()
+  return g
+}
+let _hairTex
+function hairTexture() {
+  if (_hairTex) return _hairTex
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 512
+  const g = c.getContext('2d')
+  g.fillStyle = '#d4d4d4'
+  g.fillRect(0, 0, 256, 512)
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.random() * 256
+    g.strokeStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.09)'
+    g.lineWidth = Math.random() * 1.6 + 0.4
+    g.beginPath()
+    g.moveTo(x, 0)
+    g.bezierCurveTo(x + Math.random() * 10 - 5, 170, x + Math.random() * 14 - 7, 340, x + Math.random() * 10 - 5, 512)
+    g.stroke()
+  }
+  _hairTex = new THREE.CanvasTexture(c)
+  _hairTex.colorSpace = THREE.SRGBColorSpace
+  _hairTex.wrapS = _hairTex.wrapT = THREE.RepeatWrapping
+  _hairTex.repeat.set(6, 1)
+  return _hairTex
+}
+
 // ---- continuous skinned body --------------------------------------------------
 // Tubes of elliptical rings (torso, arms, legs) built in the rest pose, each ring weighted
 // between neighbouring joints so the surface bends smoothly the way flesh and cloth do.
 const smooth01 = (x, a, b) => THREE.MathUtils.smoothstep(x, a, b)
+let _fabric
+// woven cloth relief plus a few soft folds, as a tangent-space normal map
+function fabricNormal() {
+  if (_fabric) return _fabric
+  const N = 256
+  const hgt = new Float32Array(N * N)
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const weave = Math.sin(x * 1.6) * Math.sin(y * 1.6) * 0.5 + 0.5
+      const fold = Math.sin(y * 0.05 + Math.sin(x * 0.02) * 2) * 2 + Math.sin(x * 0.07 + y * 0.03) * 1.2
+      hgt[y * N + x] = weave * 0.6 + fold
+    }
+  const c = document.createElement('canvas')
+  c.width = c.height = N
+  const g = c.getContext('2d')
+  const img = g.createImageData(N, N)
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const hx = hgt[y * N + ((x + 1) % N)] - hgt[y * N + ((x - 1 + N) % N)]
+      const hy = hgt[((y + 1) % N) * N + x] - hgt[((y - 1 + N) % N) * N + x]
+      const v = new THREE.Vector3(-hx, -hy, 2).normalize()
+      const i = (y * N + x) * 4
+      img.data[i] = (v.x * 0.5 + 0.5) * 255
+      img.data[i + 1] = (v.y * 0.5 + 0.5) * 255
+      img.data[i + 2] = (v.z * 0.5 + 0.5) * 255
+      img.data[i + 3] = 255
+    }
+  g.putImageData(img, 0, 0)
+  _fabric = new THREE.CanvasTexture(c)
+  _fabric.wrapS = _fabric.wrapT = THREE.RepeatWrapping
+  return _fabric
+}
 function skinnedBody(h, o, colors) {
   const bones = [h.hips, h.spine, h.chest, h.neck, h.head, h.arm.l.sh, h.arm.l.el, h.arm.l.wr, h.arm.r.sh, h.arm.r.el, h.arm.r.wr, h.leg.l.th, h.leg.l.kn, h.leg.r.th, h.leg.r.kn]
   const B = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, lsh: 5, lel: 6, lwr: 7, rsh: 8, rel: 9, rwr: 10, lth: 11, lkn: 12, rth: 13, rkn: 14 }
@@ -210,6 +353,7 @@ function skinnedBody(h, o, colors) {
   const C = { skin: col(colors.skin), top: col(colors.top), pants: col(colors.pants) }
   const pos = []
   const nor = []
+  const uvs = []
   const clr = []
   const si = []
   const sw = []
@@ -225,6 +369,7 @@ function skinnedBody(h, o, colors) {
         const cz = Math.cos(a)
         pos.push(r.x + cx * r.rx, r.y, r.z + cz * r.rz)
         nor.push(cx, 0, cz)
+        uvs.push((i / SEG) * 6, r.y * 9)
         clr.push(r.c.r, r.c.g, r.c.b)
         si.push(r.w[0][0], r.w[1][0], 0, 0)
         sw.push(r.w[0][1], r.w[1][1], 0, 0)
@@ -244,6 +389,7 @@ function skinnedBody(h, o, colors) {
       const ci = pos.length / 3
       pos.push(r.x, r.y + dir * 0.004, r.z)
       nor.push(0, dir, 0)
+      uvs.push(0, r.y * 9)
       clr.push(r.c.r, r.c.g, r.c.b)
       si.push(r.w[0][0], r.w[1][0], 0, 0)
       sw.push(r.w[0][1], r.w[1][1], 0, 0)
@@ -260,8 +406,8 @@ function skinnedBody(h, o, colors) {
   // torso: pelvis, waist, ribcage, shoulders, neck
   const T = [
     [0.8, 0.07, 0.06, 0], [0.84, 0.13, 0.096, 0], [0.9, 0.158, 0.11, -0.005], [0.97, 0.156, 0.106, -0.004], [1.05, 0.139, 0.095, 0],
-    [1.15, 0.143, 0.098, 0.004], [1.25, 0.16, 0.106, 0.008], [1.34, 0.172, 0.108, 0.006], [1.41, 0.176, 0.098, 0], [1.455, 0.142, 0.085, -0.004],
-    [1.485, 0.07, 0.06, 0], [1.52, 0.05, 0.052, 0.004], [1.58, 0.048, 0.05, 0.008], [1.61, 0.04, 0.042, 0.01],
+    [1.15, 0.143, 0.098, 0.004], [1.25, 0.16, 0.106, 0.008], [1.34, 0.172, 0.108, 0.006], [1.4, 0.178, 0.1, 0], [1.44, 0.17, 0.09, -0.004], [1.47, 0.122, 0.076, -0.006],
+    [1.495, 0.07, 0.062, 0], [1.52, 0.058, 0.058, 0.004], [1.58, 0.054, 0.056, 0.008], [1.61, 0.046, 0.048, 0.012],
   ]
   tube(
     T.map(([y, rx, rz, z]) => {
@@ -284,7 +430,7 @@ function skinnedBody(h, o, colors) {
     const el = B[side + 'el']
     const wr = B[side + 'wr']
     const A = [
-      [1.5, 0.028, 0.155], [1.475, 0.05, 0.172], [1.43, 0.058, 0.184], [1.36, 0.054, 0.186], [1.26, 0.047, 0.186], [1.17, 0.042, 0.186],
+      [1.465, 0.03, 0.16], [1.445, 0.052, 0.176], [1.41, 0.058, 0.185], [1.36, 0.054, 0.186], [1.26, 0.047, 0.186], [1.17, 0.042, 0.186],
       [1.13, 0.04, 0.186], [1.08, 0.042, 0.186], [0.99, 0.037, 0.186], [0.91, 0.03, 0.186], [0.865, 0.027, 0.186],
     ]
     tube(
@@ -324,6 +470,7 @@ function skinnedBody(h, o, colors) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   g.setAttribute('color', new THREE.Float32BufferAttribute(clr, 3))
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4))
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4))
@@ -335,6 +482,8 @@ function skinnedBody(h, o, colors) {
     sheen: 0.18,
     sheenRoughness: 0.8,
     sheenColor: new THREE.Color('#ffffff'),
+    normalMap: fabricNormal(),
+    normalScale: new THREE.Vector2(0.35, 0.35),
   })
   const mesh = new THREE.SkinnedMesh(g, m)
   mesh.castShadow = true
@@ -393,7 +542,14 @@ export class Human {
       chest.add(collar)
     }
     if (opts.collar) {
-      // shirt collar: two soft flaps either side of the open neck
+      // shirt collar: a band around the neck that opens at the front, with two soft points
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.066, 0.035, 32, 1, true, Math.PI * 0.18, Math.PI * 1.64), top)
+      band.material = top.clone()
+      band.material.side = THREE.DoubleSide
+      band.position.set(0, 0.205, -0.006)
+      band.rotation.x = -0.12
+      band.castShadow = true
+      chest.add(band)
       for (const sx of [-1, 1]) {
         const flap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.006, 0.045), top)
         flap.position.set(sx * 0.045, 0.175, 0.07)
@@ -443,26 +599,30 @@ export class Human {
   }
 
   buildHead(head, skin, hairM, o) {
-    const skull = sphere(0.098, skin, 0.92, 1.12, 1.02, 32)
-    skull.position.y = 0.1
+    // one sculpted head: jaw, chin, cheekbones, brow ridge, eye sockets, nose and lips
+    const headMat = new THREE.MeshPhysicalMaterial({
+      vertexColors: true, roughness: 0.55, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#ffb59a'), clearcoat: 0.06, clearcoatRoughness: 0.5,
+    })
+    const skull = new THREE.Mesh(sculptHead(o), headMat)
+    skull.position.y = HEAD_CY
+    skull.castShadow = true
+    skull.receiveShadow = true
     head.add(skull)
-    const jaw = sphere(0.075, skin, 1.0, 0.8, 1.0, 24)
-    jaw.userData.y0 = 0.045
-    jaw.position.set(0, 0.045, 0.02)
+    const jaw = new THREE.Object3D()
+    jaw.userData.y0 = 0
     head.add(jaw)
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.045, 12), skin)
-    nose.rotation.x = Math.PI / 2 + 0.35
-    nose.position.set(0, 0.095, 0.098)
-    nose.castShadow = true
-    head.add(nose)
     for (const sx of [-1, 1]) {
-      const ear = sphere(0.022, skin, 0.5, 1.1, 0.8, 12)
-      ear.position.set(sx * 0.09, 0.1, 0)
+      const ear = sphere(0.021, skin, 0.42, 1.15, 0.78, 16)
+      ear.position.set(sx * 0.084, 0.108, -0.004)
+      ear.rotation.y = sx * 0.35
       head.add(ear)
+      const lobe = sphere(0.008, skin, 0.6, 1, 0.8, 8)
+      lobe.position.set(sx * 0.085, 0.088, 0.0)
+      head.add(lobe)
       // eye socket shading + eye
       // the eyeball is a group so it can rotate to look at things and close to blink
       const eye = new THREE.Group()
-      eye.position.set(sx * 0.035, 0.118, 0.082)
+      eye.position.set(sx * 0.031, 0.117, 0.075)
       head.add(eye)
       const white = sphere(0.016, new THREE.MeshPhysicalMaterial({ color: '#efe9e2', roughness: 0.15, clearcoat: 1 }), 1, 0.82, 0.6, 16)
       eye.add(white)
@@ -476,57 +636,42 @@ export class Human {
       glint.position.set(0.003, 0.0035, 0.0165)
       eye.add(glint)
       ;(this.eyes = this.eyes || []).push(eye)
-      const lid = sphere(0.0168, skin, 1.05, 0.42, 0.62, 12)
-      lid.position.set(sx * 0.035, 0.13, 0.081)
+      const lid = sphere(0.0172, skin, 1.08, 0.42, 0.68, 16)
+      lid.position.set(sx * 0.031, 0.1275, 0.0745)
       head.add(lid)
+      const lash = new THREE.Mesh(new THREE.CapsuleGeometry(0.0012, 0.022, 3, 6), new THREE.MeshBasicMaterial({ color: '#120b08' }))
+      lash.rotation.z = Math.PI / 2
+      lash.position.set(sx * 0.031, 0.1235, 0.0905)
+      head.add(lash)
       const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, 0.026, 4, 8), hairM)
-      brow.rotation.z = Math.PI / 2 + sx * 0.12
-      brow.position.set(sx * 0.036, 0.147, 0.09)
+      brow.scale.set(0.8, 1, 0.6)
+      brow.rotation.z = Math.PI / 2 + sx * 0.1
+      brow.position.set(sx * 0.033, 0.14, 0.088)
       ;(this.brows = this.brows || []).push(brow)
       head.add(brow)
     }
-    const lips = sphere(0.016, new THREE.MeshPhysicalMaterial({ color: new THREE.Color(o.skin).multiplyScalar(0.72), roughness: 0.4 }), 1.6, 0.42, 0.6, 12)
-    lips.position.set(0, 0.052, 0.085)
+    const lips = sphere(0.016, new THREE.MeshPhysicalMaterial({ color: new THREE.Color(o.skin).multiplyScalar(0.68).lerp(new THREE.Color('#8a3a34'), 0.25), roughness: 0.38, clearcoat: 0.3 }), 1.6, 0.42, 0.6, 16)
+    lips.position.set(0, 0.058, 0.087)
     head.add(lips)
     // dark mouth interior that shows when the lips part
     const mouth = sphere(0.013, new THREE.MeshBasicMaterial({ color: '#2a0f0c' }), 1.5, 0.05, 0.4, 12)
-    mouth.position.set(0, 0.051, 0.089)
+    mouth.position.set(0, 0.057, 0.0905)
     head.add(mouth)
     const teeth = sphere(0.011, new THREE.MeshBasicMaterial({ color: '#f2ece2' }), 1.4, 0.05, 0.4, 10)
-    teeth.position.set(0, 0.0545, 0.0905)
+    teeth.position.set(0, 0.0605, 0.092)
     head.add(teeth)
     this.lips = lips
     this.mouth = mouth
     this.teeth = teeth
     this.jaw = jaw
-    if (o.beard) {
-      const b = sphere(0.08, hairM, 1.02, 0.7, 1.02, 24)
-      b.position.set(0, 0.045, 0.018)
-      b.material = hairM.clone()
-      b.material.roughness = 0.9
-      head.add(b)
-    }
+
     if (o.hairStyle !== 'none') {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.104, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hairM)
-      cap.scale.set(0.95, 1.1, 1.06)
-      cap.position.set(0, 0.112, -0.008)
-      cap.rotation.x = -0.28
+      hairM.map = hairTexture()
+      hairM.roughness = 0.5
+      const cap = new THREE.Mesh(sculptHair(o.hairStyle), hairM)
+      cap.position.y = HEAD_CY
       cap.castShadow = true
       head.add(cap)
-      const back = sphere(0.1, hairM, 0.93, 0.95, 0.9)
-      back.position.set(0, 0.1, -0.03)
-      head.add(back)
-      if (o.hairStyle === 'swoop') {
-        // a full, swept quiff like an animated-film lead
-        const top = sphere(0.1, hairM, 1.0, 0.55, 1.12, 32)
-        top.position.set(0.005, 0.19, 0.005)
-        top.rotation.set(-0.25, 0, -0.12)
-        head.add(top)
-        const quiff = sphere(0.06, hairM, 1.35, 0.6, 0.9, 24)
-        quiff.position.set(0.02, 0.205, 0.07)
-        quiff.rotation.set(-0.5, 0, -0.25)
-        head.add(quiff)
-      }
       if (o.hairStyle === 'bun') {
         const bun = sphere(0.045, hairM)
         bun.position.set(0, 0.17, -0.1)
@@ -607,7 +752,7 @@ export class Human {
     let pitch = 0
     if (f.look) {
       this.root.updateMatrixWorld(true)
-      const local = this.head.worldToLocal(f.look.clone()).sub(new THREE.Vector3(0, 0.118, 0.082))
+      const local = this.head.worldToLocal(f.look.clone()).sub(new THREE.Vector3(0, 0.117, 0.075))
       yaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -0.55, 0.55)
       pitch = THREE.MathUtils.clamp(-Math.atan2(local.y, Math.hypot(local.x, local.z)), -0.4, 0.45)
     }
@@ -624,12 +769,12 @@ export class Human {
     // syllable rhythm: two overlapping frequencies so speech doesn't look mechanical
     const open = talk * Math.max(0, Math.sin(t * 13) * 0.6 + Math.sin(t * 7.3 + 1) * 0.5)
     this.lips.scale.set(1.6 + smile * 0.45 - open * 0.25, 0.42 + open * 0.55, 0.6)
-    this.lips.position.y = 0.052 - open * 0.005 + smile * 0.002
+    this.lips.position.y = 0.058 - open * 0.005 + smile * 0.002
     this.mouth.scale.set(1.5 + smile * 0.3, 0.05 + open * 0.75 + smile * 0.12, 0.4)
     this.teeth.scale.set(1.4 + smile * 0.3, 0.05 + smile * 0.25, 0.4)
     this.jaw.position.y = this.jaw.userData.y0 - open * 0.006
     const browUp = (f.brow || 0) * 0.006 + smile * 0.002 + talk * Math.max(0, Math.sin(t * 2.3)) * 0.003
-    this.brows.forEach((b) => (b.position.y = 0.147 + browUp))
+    this.brows.forEach((b) => (b.position.y = 0.14 + browUp))
   }
 
   // Damped pose: every joint eases toward its target with critically damped smoothing,
