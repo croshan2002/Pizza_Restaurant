@@ -84,15 +84,15 @@ scene.add(pizza.group)
 
 // the cast, dressed like the reference: blue shirt and jeans, staff in red with caps
 const customer = new Human({
-  skin: '#a8714d', hair: '#3b2417', hairStyle: 'swoop',
+  skin: '#b48a73', hair: '#1c1512', hairStyle: 'swoop',
   top: '#2c5fcf', collar: true, innerShirt: '#2c5fcf', pants: '#1f2b4a', shoes: '#f4f2ee', sole: '#ffffff', belt: '#1a1a1a',
 })
 const waiter = new Human({
-  skin: '#b07a55', hair: '#2a1a12', hairStyle: 'bun', cap: '#c8202a',
+  skin: '#b8907b', hair: '#16100d', hairStyle: 'bun', cap: '#c8202a',
   top: '#c8202a', sleeves: 'short', collar: true, pants: '#1d1d1f', shoes: '#151515', sole: '#222', apron: '#1d1b1b',
 })
 const chef = new Human({
-  skin: '#8a5a3c', hair: '#16110e', hairStyle: 'short', chefHat: true, chefJacket: true,
+  skin: '#a87862', hair: '#110d0b', hairStyle: 'short', chefHat: true, chefJacket: true,
   top: '#f4f2ec', pants: '#1e1e20', shoes: '#151515', sole: '#222', apron: '#c8202a',
 })
 
@@ -142,6 +142,17 @@ function updateDiners(time) {
 }
 let frameDt = 1 / 60
 scene.add(customer.root, waiter.root, chef.root)
+// photographic faces (fictional people, generated for this story) mapped onto the heads
+const FACES = [
+  [customer, 'customer', { size: 200, eyeL: [80, 86], eyeR: [120, 86], mouthY: 122 }],
+  [waiter, 'waiter', { size: 200, eyeL: [81, 86.5], eyeR: [119, 86.5], mouthY: 120 }],
+  [chef, 'chef', { size: 200, eyeL: [81, 74], eyeR: [119, 74], mouthY: 107 }],
+]
+for (const [h, name, L] of FACES) {
+  const img = new Image()
+  img.onload = () => h.setFace(img, L)
+  img.src = `${import.meta.env.BASE_URL}faces/${name}.jpg`
+}
 // Mixamo characters replace the mannequins when their files are present (public/characters/)
 let avatars = {}
 let lastU = 0

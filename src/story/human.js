@@ -203,13 +203,20 @@ function shoe(material, soleMat) {
 const HEAD_CY = 0.105
 const g2 = (x, y, z, cx, cy, cz, sx, sy, sz) => Math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2 + ((z - cz) / sz) ** 2))
 // shape for a unit direction on the head sphere: axis scales plus a radial offset in metres
+let PHOTO = false
 function headShape(x, y, z) {
   // narrower jaw and chin, flatter face, fuller back of the skull
   const lower = Math.max(0, -y)
-  const sx = 0.86 * (1 - 0.32 * lower ** 1.4)
+  const sx = PHOTO ? 0.9 * (1 - 0.2 * lower ** 1.6) : 0.86 * (1 - 0.32 * lower ** 1.4)
   const sy = 1.12
   const sz = z > 0 ? 1.0 - 0.06 * Math.max(0, z - 0.5) : 1.04 - 0.3 * lower * -z
   let d = 0
+  if (PHOTO) {
+    // a smooth face front, so the photograph isn't distorted, with a soft nose
+    d += 0.006 * Math.exp(-((x / 0.09) ** 2)) * g2(0, y, 0, 0, -0.17, 0, 1, 0.12, 1) * Math.max(0, z - 0.75) * 4
+    d += 0.004 * g2(x, y, z, 0, -0.78, 0.6, 0.3, 0.14, 0.3)
+    return { sx, sy, sz: z > 0 ? 1.02 - 0.1 * Math.max(0, z - 0.6) : sz, d }
+  }
   d += 0.006 * (g2(x, y, z, 0.55, -0.08, 0.75, 0.2, 0.15, 0.25) + g2(x, y, z, -0.55, -0.08, 0.75, 0.2, 0.15, 0.25)) // cheekbones
   d += 0.005 * g2(x, y, z, 0, 0.2, 0.95, 0.5, 0.07, 0.2) // brow ridge
   d -= 0.008 * (g2(x, y, z, 0.33, 0.1, 0.93, 0.13, 0.08, 0.2) + g2(x, y, z, -0.33, 0.1, 0.93, 0.13, 0.08, 0.2)) // eye sockets
@@ -608,6 +615,7 @@ export class Human {
     skull.castShadow = true
     skull.receiveShadow = true
     head.add(skull)
+    this.skull = skull
     const jaw = new THREE.Object3D()
     jaw.userData.y0 = 0
     head.add(jaw)
@@ -639,10 +647,13 @@ export class Human {
       const lid = sphere(0.0172, skin, 1.08, 0.42, 0.68, 16)
       lid.position.set(sx * 0.031, 0.1275, 0.0745)
       head.add(lid)
+      lid.userData.y0 = lid.position.y
+      ;(this.lids = this.lids || []).push(lid)
       const lash = new THREE.Mesh(new THREE.CapsuleGeometry(0.0012, 0.022, 3, 6), new THREE.MeshBasicMaterial({ color: '#120b08' }))
       lash.rotation.z = Math.PI / 2
       lash.position.set(sx * 0.031, 0.1235, 0.0905)
       head.add(lash)
+      ;(this.lashes = this.lashes || []).push(lash)
       const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, 0.026, 4, 8), hairM)
       brow.scale.set(0.8, 1, 0.6)
       brow.rotation.z = Math.PI / 2 + sx * 0.1
@@ -668,7 +679,7 @@ export class Human {
     if (o.hairStyle !== 'none') {
       hairM.map = hairTexture()
       hairM.roughness = 0.5
-      const cap = new THREE.Mesh(sculptHair(o.hairStyle), hairM)
+      const cap = (this.hairMesh = new THREE.Mesh(sculptHair(o.hairStyle), hairM))
       cap.position.y = HEAD_CY
       cap.castShadow = true
       head.add(cap)
@@ -739,6 +750,93 @@ export class Human {
 
   // Faces: blinking, eyes that follow a target, talking and smiling.
   // f = { look: Vector3 (world) | null, talk: 0..1, smile: 0..1, brow: 0..1 }
+  // Map a front-facing portrait onto the sculpted head. L gives the photo's landmarks in pixels:
+  // { size, eyeL: [x, y], eyeR: [x, y], mouthY }. The photo's own eyes, brows and lips replace the
+  // modelled ones; lids still close for blinks and the mouth still opens when talking.
+  setFace(img, L) {
+    const W = 256
+    const k = W / L.size
+    const ex = ((L.eyeL[0] + L.eyeR[0]) / 2) * k
+    const ey = ((L.eyeL[1] + L.eyeR[1]) / 2) * k
+    const sep = Math.abs(L.eyeR[0] - L.eyeL[0]) * k
+    const em = (L.mouthY * k) - ey
+    // real proportions: ~65 mm between pupils, ~62 mm from eyes to mouth on this head
+    const sx = 0.074 / sep // metres per pixel, across
+    const sy = 0.064 / em // metres per pixel, down
+    // texture: the photo with a soft oval mask so it melts into the head's skin
+    const c = document.createElement('canvas')
+    c.width = c.height = W
+    const g = c.getContext('2d')
+    g.drawImage(img, 0, 0, W, W)
+    g.globalCompositeOperation = 'destination-in'
+    const cy = ey + em * 0.45
+    const rx = sep * 1.22
+    const ry = em * 1.75
+    g.save()
+    g.translate(ex, cy)
+    g.scale(1, ry / rx)
+    const grd = g.createRadialGradient(0, 0, rx * 0.5, 0, 0, rx)
+    grd.addColorStop(0, 'rgba(0,0,0,1)')
+    grd.addColorStop(1, 'rgba(0,0,0,0)')
+    g.fillStyle = grd
+    g.beginPath()
+    g.arc(0, 0, rx, 0, Math.PI * 2)
+    g.fill()
+    g.restore()
+    const tex = new THREE.CanvasTexture(c)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.anisotropy = 4
+    // a smoother face shape suits a photograph; rebuild the head and hair in that mode
+    PHOTO = true
+    this.skull.geometry.dispose()
+    this.skull.geometry = sculptHead(this.opts)
+    if (this.hairMesh) {
+      this.hairMesh.geometry.dispose()
+      this.hairMesh.geometry = sculptHair(this.opts.hairStyle)
+    }
+    PHOTO = false
+    // geometry: the front of the head only, with a straight-on (planar) projection
+    const src = this.skull.geometry
+    const pos = src.attributes.position
+    const uv = new Float32Array(pos.count * 2)
+    const front = []
+    const rgba = new Float32Array(pos.count * 4)
+    const nrm = new THREE.Vector3()
+    for (let i = 0; i < pos.count; i++) {
+      nrm.fromBufferAttribute(pos, i).normalize()
+      // fade the photo out where the head turns away, so profiles show plain skin
+      rgba.set([1, 1, 1, THREE.MathUtils.smoothstep(nrm.z, 0.45, 0.8)], i * 4)
+      const x = pos.getX(i)
+      const y = pos.getY(i) + HEAD_CY
+      const px = ex + x / sx
+      const py = ey - (y - 0.117) / sy
+      uv[i * 2] = px / W
+      uv[i * 2 + 1] = 1 - py / W
+      front.push(pos.getZ(i) > 0.03)
+    }
+    const geo = src.clone()
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    geo.setAttribute('color', new THREE.BufferAttribute(rgba, 4))
+    const idx = src.index.array
+    const keep = []
+    for (let i = 0; i < idx.length; i += 3) if (front[idx[i]] && front[idx[i + 1]] && front[idx[i + 2]]) keep.push(idx[i], idx[i + 1], idx[i + 2])
+    geo.setIndex(keep)
+    const m = new THREE.MeshStandardMaterial({ map: tex, color: '#d9d2cc', vertexColors: true, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    const mesh = new THREE.Mesh(geo, m)
+    mesh.position.copy(this.skull.position)
+    mesh.scale.setScalar(1.002)
+    mesh.renderOrder = 1
+    this.skull.parent.add(mesh)
+    this.photoFace = mesh
+    // the photo brings its own eyes, brows and lips
+    for (const o of [...this.eyes, ...this.brows, ...this.lashes, this.lips, this.teeth]) o.visible = false
+    for (const l of this.lids) {
+      l.visible = false
+      l.position.x = Math.sign(l.position.x) * 0.037
+    }
+    this.mouth.position.y = 0.117 - 0.064 + 0.001
+  }
+
   face(time, f = {}) {
     if (!this.eyes) return
     const t = time + this.seed
@@ -764,6 +862,14 @@ export class Human {
       e.rotation.set(pitch, yaw, 0)
       e.scale.y = 1 - closed * 0.92
     }
+    if (this.photoFace) {
+      // a lid of skin slides down over the photographed eye for each blink
+      for (const l of this.lids) {
+        l.visible = closed > 0.04
+        l.scale.y = 0.42 + closed * 0.55
+        l.position.y = l.userData.y0 - closed * 0.0095
+      }
+    }
     const talk = f.talk || 0
     const smile = f.smile || 0
     // syllable rhythm: two overlapping frequencies so speech doesn't look mechanical
@@ -771,6 +877,11 @@ export class Human {
     this.lips.scale.set(1.6 + smile * 0.45 - open * 0.25, 0.42 + open * 0.55, 0.6)
     this.lips.position.y = 0.058 - open * 0.005 + smile * 0.002
     this.mouth.scale.set(1.5 + smile * 0.3, 0.05 + open * 0.75 + smile * 0.12, 0.4)
+    // on a photographed face the lips are in the photo; only show the opening while speaking
+    if (this.photoFace) {
+      this.mouth.visible = open > 0.06
+      this.mouth.scale.set(1.3, open * 0.6, 0.4)
+    }
     this.teeth.scale.set(1.4 + smile * 0.3, 0.05 + smile * 0.25, 0.4)
     this.jaw.position.y = this.jaw.userData.y0 - open * 0.006
     const browUp = (f.brow || 0) * 0.006 + smile * 0.002 + talk * Math.max(0, Math.sin(t * 2.3)) * 0.003
