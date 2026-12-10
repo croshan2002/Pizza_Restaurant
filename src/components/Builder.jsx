@@ -27,6 +27,9 @@ export default function Builder({ theme, mounted, size, setSize, preset, pieces,
           Wood-fired pizza in Adyar. Build yours on the peel.
         </h1>
         <p className="summary">{PLACE.summary}</p>
+        <a className="story-link" href="/story.html">
+          <span aria-hidden="true">▶</span> Watch an evening at Forno Adyar: a scroll story
+        </a>
 
         <fieldset className="sizes" disabled={baked}>
           <legend>Size</legend>

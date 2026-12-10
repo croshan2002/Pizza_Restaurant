@@ -831,3 +831,28 @@ html[data-theme='dark'] .theme-toggle .moon {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* entry to the scroll story, visible on every screen size */
+.story-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.2rem 0 1rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.2s, color 0.2s;
+}
+.story-link span {
+  color: var(--accent);
+  font-size: 0.8em;
+}
+@media (hover: hover) and (pointer: fine) {
+  .story-link:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
