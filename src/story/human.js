@@ -374,19 +374,22 @@ export class Human {
       }
     }
     if (o.chefHat) {
+      // kept in its own group so it can ride on a Mixamo character's head too
+      const hat = (this.hat = new THREE.Group())
+      head.add(hat)
       const hm = clothMat('#f6f4ef', 0.95)
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.09, 32), hm)
       band.position.y = 0.2
       band.castShadow = true
-      head.add(band)
+      hat.add(band)
       const puff = sphere(0.125, hm, 1, 0.75, 1)
       puff.position.y = 0.3
-      head.add(puff)
+      hat.add(puff)
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2
         const p = sphere(0.06, hm)
         p.position.set(Math.cos(a) * 0.08, 0.31, Math.sin(a) * 0.08)
-        head.add(p)
+        hat.add(p)
       }
     }
   }
@@ -451,7 +454,7 @@ export function walk(path, t, stride = 1.32) {
   // footsteps settle as the walker slows
   const speed = Math.min(1, Math.min(t, 1 - t) * 6 + 0.0001)
   const amt = t <= 0 || t >= 1 ? 0 : THREE.MathUtils.clamp(speed * 1.6, 0, 1)
-  return { ...at, pose: blend(STAND, walkPose(phase, 1), amt) }
+  return { ...at, pose: blend(STAND, walkPose(phase, 1), amt), walkPhase: phase, walkAmt: amt }
 }
 
 function easeWalk(t) {

@@ -56,6 +56,8 @@ An evening at Forno Adyar told in ten scroll steps, in one continuous three.js s
 9. Into the wood-fired oven, turned once, retrieved
 10. Sliced on the pass, bell rung: token 27 moves to *Ready to serve*
 
+**Realistic people:** drop Mixamo characters into `public/characters/` (see the README there) and they replace the mannequins: the story retargets its poses onto the Mixamo skeleton in `src/story/avatars.js`, with an optional mocap walk cycle.
+
 Every frame is a pure function of the scroll position, so scrolling up plays the story backwards. Add `?u=4.5` to the URL to jump to a moment (u runs from 0 to 10).
 
 | Part | File |
@@ -63,6 +65,7 @@ Every frame is a pure function of the scroll position, so scrolling up plays the
 | Scene steps and captions | `src/story/scenes.js` |
 | Timeline, camera rail, scroll smoothing | `src/story/main.js` |
 | Jointed people and the pose/walk system | `src/story/human.js` |
+| Mixamo loading and retargeting | `src/story/avatars.js` |
 | Street, dining room, counter, oven, kitchen | `src/story/world.js` |
 | Pizza stages (ball → stretched → sauced → baked → sliced) | `src/story/pizza.js` |
 | Order board and tablet screens | `src/story/screens.js` |

@@ -10,6 +10,7 @@ import { buildWorld, LAYOUT, makePeel } from './world.js'
 import { Human, Path, walk, pose, blend, add, SIT, STAND, angleLerp } from './human.js'
 import { buildPizza } from './pizza.js'
 import { tokenBoard, tablet } from './screens.js'
+import { loadAvatars } from './avatars.js'
 import { SCENES } from './scenes.js'
 import './story.css'
 
@@ -93,6 +94,13 @@ const chef = new Human({
   top: '#f4f2ec', pants: '#1e1e20', shoes: '#151515', sole: '#222', apron: '#2f2f33',
 })
 scene.add(customer.root, waiter.root, chef.root)
+// Mixamo characters replace the mannequins when their files are present (public/characters/)
+let avatars = {}
+let lastU = 0
+loadAvatars({ customer, waiter, chef }, scene).then((a) => {
+  avatars = a
+  update(lastU, 0)
+})
 
 // props
 const menu = buildMenu()
@@ -163,6 +171,7 @@ const MENU_HELD = { pos: v3(-2.0, 0.97, -2.8), rotX: -0.5 }
 // ---------------------------------------------------------------------------
 // the timeline
 function update(u, time) {
+  lastU = u
   // ---- door ----
   const s0 = seg(u, 0)
   const s1 = seg(u, 1)
@@ -254,6 +263,7 @@ function update(u, time) {
   }
   customer.place(c.x, c.z, c.heading)
   customer.apply(c.pose)
+  avatars.customer?.sync(c)
 
   // ---- waiter ----
   let w = { x: 0.15, z: -4.35, heading: 0.4, pose: STAND }
@@ -283,6 +293,7 @@ function update(u, time) {
   }
   waiter.place(w.x, w.z, w.heading)
   waiter.apply(w.pose)
+  avatars.waiter?.sync(w)
   // tablet in world space, relative to the waiter's chest
   {
     tab.visible = tabUp > 0.02
@@ -471,6 +482,7 @@ function updateKitchen(u, time) {
   pizza.group.rotation.y = pizzaRot
   chef.place(c.x, c.z, c.heading)
   chef.apply(c.pose)
+  avatars.chef?.sync(c)
 
   // fire: always alive, roars while the pizza bakes
   const roar = 1 + ss(s8, 0.45, 0.55) * 0.6 * (1 - ss(s8, 0.9, 1))
