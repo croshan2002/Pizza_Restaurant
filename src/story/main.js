@@ -123,15 +123,24 @@ function updateDiners(time) {
     const t = time + d.seed
     const talk = Math.sin(t * 0.7) > 0.2 ? 1 : 0
     const gest = Math.max(0, Math.sin(t * 1.3)) * talk
-    d.h.apply(
+    d.h.drive(
       over(SIT, {
         lShoulderX: -0.5, rShoulderX: -0.55 - gest * 0.35, lElbowX: -1.0, rElbowX: -0.9 - gest * 0.5,
         lShoulderZ: 0.16, rShoulderZ: -0.2, lHandY: -1.2, rHandY: 1.2,
-        headX: 0.05 + Math.sin(t * 2.1) * 0.04 * talk, headY: Math.sin(t * 0.4) * 0.25, spineX: 0.08 + Math.sin(t * 0.9) * 0.03,
+        headX: 0.05 + Math.sin(t * 2.1) * 0.04 * talk, headY: Math.sin(t * 0.4) * 0.15, spineX: 0.08 + Math.sin(t * 0.9) * 0.03,
       }),
+      frameDt, time, { stiffness: 6 },
     )
   }
+  // the couple look at each other and take turns talking; the others glance around
+  const [a, b, c2, d2] = DINERS
+  const aTalk = Math.sin((time + 1) * 0.45) > 0 ? 1 : 0
+  a.h.face(time, { look: b.h.head.getWorldPosition(new THREE.Vector3()), talk: aTalk * 0.8, smile: 0.4 + (1 - aTalk) * 0.4 })
+  b.h.face(time, { look: a.h.head.getWorldPosition(new THREE.Vector3()), talk: (1 - aTalk) * 0.8, smile: 0.5 + aTalk * 0.4 })
+  c2.h.face(time, { look: v3(-2.0, 0.8, -5.7), smile: 0.2 })
+  d2.h.face(time, { look: v3(-4.5 + Math.sin(time * 0.2), 1.2, -2.0), smile: 0.3 })
 }
+let frameDt = 1 / 60
 scene.add(customer.root, waiter.root, chef.root)
 // Mixamo characters replace the mannequins when their files are present (public/characters/)
 let avatars = {}
@@ -302,7 +311,7 @@ function update(u, time) {
     c.pose = p
   }
   customer.place(c.x, c.z, c.heading)
-  customer.apply(c.pose)
+  customer.drive(c.pose, frameDt, time, { stiffness: c.walkAmt ? 40 : 14, idle: c.walkAmt ? 0.3 : 1 })
   avatars.customer?.sync(c)
 
   // ---- waiter ----
@@ -332,7 +341,7 @@ function update(u, time) {
     w.pose = add(w.pose, { headX: nod })
   }
   waiter.place(w.x, w.z, w.heading)
-  waiter.apply(w.pose)
+  waiter.drive(w.pose, frameDt, time, { stiffness: w.walkAmt ? 40 : 14, idle: w.walkAmt ? 0.3 : 1 })
   avatars.waiter?.sync(w)
   // tablet in world space, relative to the waiter's chest
   {
@@ -362,12 +371,59 @@ function update(u, time) {
 
   // ---- chef & pizza ----
   updateKitchen(u, time)
+  updateFaces(u, time)
 }
 
 const B = LAYOUT.bench
 const PIZ = v3(B.x, B.h + 0.001, B.z + 0.08) // where the pizza is made
 const BALL_FROM = v3(B.x - 0.75, B.h + 0.06, B.z - 0.1)
 const CHEF_HOME = { x: 2.0, z: -6.78 }
+
+// Where each person looks, when they talk and smile, scene by scene.
+const headOf = (h) => h.head.getWorldPosition(new THREE.Vector3()).add(v3(0, 0.1, 0))
+function updateFaces(u, time) {
+  const s4 = seg(u, 4)
+  const s5 = seg(u, 5)
+  // customer
+  let look = null
+  let talk = 0
+  let smile = 0.25
+  let brow = 0
+  if (u < 0.5) look = v3(-1.5, 3.2, 0.2) // the glowing sign
+  else if (u < 1) look = W.doorHandle.clone().add(v3(0, 0.2, -1.5))
+  else if (u < 2) look = v3(LAYOUT.table.x, 0.9, LAYOUT.table.z)
+  else if (u < 3) look = v3(-2.0, 0.85, -3.3)
+  else if (u < 4.3) look = menu.group.position.clone()
+  else if (u < 4.92) {
+    look = headOf(waiter)
+    // he orders: "One Margherita, please", then smiles while she confirms
+    talk = ss(s4, 0.46, 0.5) * (1 - ss(s4, 0.66, 0.7))
+    smile = 0.35 + ss(s4, 0.7, 0.8) * 0.5
+    brow = ss(s4, 0.3, 0.4) * (1 - ss(s4, 0.5, 0.6))
+  } else if (u < 6.3) {
+    look = v3(LAYOUT.board.x, LAYOUT.board.y, LAYOUT.board.z)
+    smile = 0.3 + ss(s5, 0.15, 0.35) * 0.55
+    brow = ss(s5, 0.1, 0.25) * (1 - ss(s5, 0.4, 0.6))
+  } else look = v3(2.0, 1.2, -5.8)
+  customer.face(time, { look, talk, smile, brow })
+  // server
+  let wl = null
+  let wt = 0
+  let ws = 0.45
+  if (u >= 4 && u < 5) {
+    wl = s4 < 0.4 ? null : s4 > 0.55 && s4 < 0.8 ? tab.position.clone() : headOf(customer)
+    // greets him, then repeats the order back
+    wt = ss(s4, 0.38, 0.42) * (1 - ss(s4, 0.46, 0.48)) + ss(s4, 0.8, 0.83) * (1 - ss(s4, 0.9, 0.93))
+    ws = 0.7
+  }
+  waiter.face(time, { look: wl, talk: wt, smile: ws })
+  // chef: eyes on the work
+  let cl = pizza.group.position.clone()
+  let cs = 0.2
+  if (u < 6) cl = v3(2.0, 0.92, -6.1)
+  if (u >= 9) cs = 0.2 + ss(seg(u, 9), 0.85, 0.95) * 0.7
+  chef.face(time, { look: cl, smile: cs })
+}
 
 function updateKitchen(u, time) {
   const s6 = seg(u, 6)
@@ -521,7 +577,7 @@ function updateKitchen(u, time) {
   pizza.group.position.copy(pizzaPos)
   pizza.group.rotation.y = pizzaRot
   chef.place(c.x, c.z, c.heading)
-  chef.apply(c.pose)
+  chef.drive(c.pose, frameDt, time, { stiffness: c.walkAmt ? 40 : 18, idle: 0.5 })
   avatars.chef?.sync(c)
 
   // fire: always alive, roars while the pizza bakes
@@ -594,8 +650,8 @@ function buildMenu() {
   const D = 0.004
   const cover = new THREE.MeshStandardMaterial({ map: (awaitTex('cover')), roughness: 0.7 })
   const edge = new THREE.MeshStandardMaterial({ color: '#2a1a12', roughness: 0.8 })
-  const p0 = new THREE.MeshStandardMaterial({ map: awaitTex('p0'), roughness: 0.85 })
-  const p1 = new THREE.MeshStandardMaterial({ map: awaitTex('p1'), roughness: 0.85 })
+  const p0 = new THREE.MeshStandardMaterial({ map: awaitTex('p0'), color: '#bdb5a8', roughness: 0.9 })
+  const p1 = new THREE.MeshStandardMaterial({ map: awaitTex('p1'), color: '#bdb5a8', roughness: 0.9 })
   const back = new THREE.MeshStandardMaterial({ color: '#2c1c14', roughness: 0.75 })
   const left = new THREE.Group()
   const right = new THREE.Group()
@@ -683,6 +739,7 @@ function frame() {
   clock.update()
   const dt = Math.min(0.05, clock.getDelta())
   const time = clock.getElapsed()
+  frameDt = dt
   // smooth the scroll: the scene eases to where the reader is
   const k = reduce ? 1 : 1 - Math.pow(0.0012, dt)
   current += (target - current) * k

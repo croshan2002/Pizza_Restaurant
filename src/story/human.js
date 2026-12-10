@@ -6,7 +6,7 @@ import * as THREE from 'three'
 const DEG = Math.PI / 180
 
 export const STAND = {
-  hipsY: 0, hipsX: 0, hipsZ: 0, rootLean: 0,
+  hipsY: 0, hipsX: 0, hipsZ: 0, hipsYaw: 0, rootLean: 0,
   spineX: 0, chestX: 0, chestY: 0, neckX: 0, headX: 0, headY: 0, headZ: 0,
   lThighX: 0, lThighZ: 0.02, lShinX: 0.02, lFootX: 0,
   rThighX: 0, rThighZ: -0.02, rShinX: 0.02, rFootX: 0,
@@ -32,28 +32,40 @@ export function add(a, d) {
   return o
 }
 
-// Natural walk cycle from a phase in radians. Weight shifts, hips bob, arms counter-swing.
+// Walk cycle from a phase in radians (left heel strikes at phase = π/2).
+// Built from gait-analysis landmarks: heel strike with the toes up, loading knee flex,
+// toe-off push, a high knee early in swing, pelvis turn and drop, arms lagging the legs.
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const bump = (x, c, w) => Math.exp(-((wrap(x - c) / w) ** 2))
+function legPhase(f) {
+  return {
+    thigh: -0.44 * Math.sin(f) - 0.06 * bump(f, Math.PI * 1.75, 0.5),
+    knee: 0.06 + 0.16 * bump(f, Math.PI / 2 + 0.45, 0.45) + 1.05 * bump(f, Math.PI * 1.5 + 0.8, 0.62),
+    foot: -0.24 * bump(f, Math.PI / 2, 0.3) + 0.42 * bump(f, Math.PI * 1.5 - 0.15, 0.32) - 0.1 * bump(f, Math.PI * 2 + 0.2, 0.5),
+  }
+}
 export function walkPose(phase, amount = 1) {
+  const L = legPhase(phase)
+  const Rr = legPhase(phase + Math.PI)
   const s = Math.sin(phase)
-  const c = Math.cos(phase)
-  const s2 = Math.sin(phase + Math.PI)
-  const knee = (x) => Math.max(0, Math.sin(x - 0.9)) * 0.95 + 0.06
+  const armL = Math.sin(phase - 0.3)
+  const armR = -armL
+  const a = amount
   return pose({
-    hipsY: -Math.abs(c) * 0.022 * amount + 0.01 * amount,
-    hipsZ: s * 0.035 * amount,
-    chestY: -s * 0.09 * amount,
-    spineX: 0.04 * amount,
-    lThighX: -s * 0.42 * amount,
-    rThighX: -s2 * 0.42 * amount,
-    lShinX: knee(phase) * amount,
-    rShinX: knee(phase + Math.PI) * amount,
-    lFootX: Math.max(0, -s) * 0.25 * amount - 0.05 * amount,
-    rFootX: Math.max(0, -s2) * 0.25 * amount - 0.05 * amount,
-    lShoulderX: s * 0.32 * amount + 0.04,
-    rShoulderX: s2 * 0.32 * amount + 0.04,
-    lElbowX: -0.22 - Math.max(0, -s) * 0.3 * amount,
-    rElbowX: -0.22 - Math.max(0, -s2) * 0.3 * amount,
-    headY: s * 0.03 * amount,
+    // lowest at heel strike, highest over the standing foot
+    hipsY: (-0.024 * (1 - Math.abs(Math.cos(phase))) + 0.006) * a,
+    hipsZ: Math.sin(phase * 2 + 0.4) * 0.025 * a,
+    hipsYaw: -0.09 * s * a,
+    chestY: 0.11 * s * a,
+    spineX: 0.035 * a,
+    lThighX: L.thigh * a, rThighX: Rr.thigh * a,
+    lShinX: L.knee * a, rShinX: Rr.knee * a,
+    lFootX: L.foot * a, rFootX: Rr.foot * a,
+    lShoulderX: 0.3 * armL * a + 0.04, rShoulderX: 0.3 * armR * a + 0.04,
+    lElbowX: -0.2 - Math.max(0, -armL) * 0.38 * a, rElbowX: -0.2 - Math.max(0, -armR) * 0.38 * a,
+    lHandX: -0.08 * a, rHandX: -0.08 * a,
+    // the head stays level and steady while the body turns under it
+    headY: -0.08 * s * a, headX: 0.04 * Math.sin(phase * 2) * a,
   })
 }
 
@@ -186,6 +198,152 @@ function shoe(material, soleMat) {
   return g
 }
 
+
+// ---- continuous skinned body --------------------------------------------------
+// Tubes of elliptical rings (torso, arms, legs) built in the rest pose, each ring weighted
+// between neighbouring joints so the surface bends smoothly the way flesh and cloth do.
+const smooth01 = (x, a, b) => THREE.MathUtils.smoothstep(x, a, b)
+function skinnedBody(h, o, colors) {
+  const bones = [h.hips, h.spine, h.chest, h.neck, h.head, h.arm.l.sh, h.arm.l.el, h.arm.l.wr, h.arm.r.sh, h.arm.r.el, h.arm.r.wr, h.leg.l.th, h.leg.l.kn, h.leg.r.th, h.leg.r.kn]
+  const B = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, lsh: 5, lel: 6, lwr: 7, rsh: 8, rel: 9, rwr: 10, lth: 11, lkn: 12, rth: 13, rkn: 14 }
+  const col = (c) => new THREE.Color(c)
+  const C = { skin: col(colors.skin), top: col(colors.top), pants: col(colors.pants) }
+  const pos = []
+  const nor = []
+  const clr = []
+  const si = []
+  const sw = []
+  const idx = []
+  const SEG = 28
+  // rings: { y, x, z, rx, rz, w: [[bone, weight], [bone, weight]], c: Color }
+  function tube(rings) {
+    const base = pos.length / 3
+    rings.forEach((r) => {
+      for (let i = 0; i < SEG; i++) {
+        const a = (i / SEG) * Math.PI * 2
+        const cx = Math.sin(a)
+        const cz = Math.cos(a)
+        pos.push(r.x + cx * r.rx, r.y, r.z + cz * r.rz)
+        nor.push(cx, 0, cz)
+        clr.push(r.c.r, r.c.g, r.c.b)
+        si.push(r.w[0][0], r.w[1][0], 0, 0)
+        sw.push(r.w[0][1], r.w[1][1], 0, 0)
+      }
+    })
+    for (let k = 0; k < rings.length - 1; k++)
+      for (let i = 0; i < SEG; i++) {
+        const a = base + k * SEG + i
+        const b = base + k * SEG + ((i + 1) % SEG)
+        const c = a + SEG
+        const d = b + SEG
+        idx.push(a, c, b, b, c, d)
+      }
+    // caps
+    for (const [k, dir] of [[0, -1], [rings.length - 1, 1]]) {
+      const r = rings[k]
+      const ci = pos.length / 3
+      pos.push(r.x, r.y + dir * 0.004, r.z)
+      nor.push(0, dir, 0)
+      clr.push(r.c.r, r.c.g, r.c.b)
+      si.push(r.w[0][0], r.w[1][0], 0, 0)
+      sw.push(r.w[0][1], r.w[1][1], 0, 0)
+      for (let i = 0; i < SEG; i++) {
+        const a = base + k * SEG + i
+        const b = base + k * SEG + ((i + 1) % SEG)
+        if (dir < 0) idx.push(ci, a, b)
+        else idx.push(ci, b, a)
+      }
+    }
+  }
+  const mix = (b0, b1, t) => [[b0, 1 - t], [b1, t]]
+
+  // torso: pelvis, waist, ribcage, shoulders, neck
+  const T = [
+    [0.8, 0.07, 0.06, 0], [0.84, 0.13, 0.096, 0], [0.9, 0.158, 0.11, -0.005], [0.97, 0.156, 0.106, -0.004], [1.05, 0.139, 0.095, 0],
+    [1.15, 0.143, 0.098, 0.004], [1.25, 0.16, 0.106, 0.008], [1.34, 0.172, 0.108, 0.006], [1.41, 0.176, 0.098, 0], [1.455, 0.142, 0.085, -0.004],
+    [1.485, 0.07, 0.06, 0], [1.52, 0.05, 0.052, 0.004], [1.58, 0.048, 0.05, 0.008], [1.61, 0.04, 0.042, 0.01],
+  ]
+  tube(
+    T.map(([y, rx, rz, z]) => {
+      let w
+      if (y < 0.97) w = mix(B.hips, B.spine, 0)
+      else if (y < 1.05) w = mix(B.hips, B.spine, smooth01(y, 0.97, 1.05))
+      else if (y < 1.2) w = mix(B.spine, B.chest, 0)
+      else if (y < 1.3) w = mix(B.spine, B.chest, smooth01(y, 1.2, 1.3))
+      else if (y < 1.47) w = mix(B.chest, B.neck, 0)
+      else if (y < 1.53) w = mix(B.chest, B.neck, smooth01(y, 1.47, 1.53))
+      else w = mix(B.neck, B.head, smooth01(y, 1.56, 1.62))
+      const c = y < 0.985 ? C.pants : y < 1.462 ? C.top : C.skin
+      return { y, x: 0, z, rx, rz, w, c }
+    }),
+  )
+  // arms
+  const sleeveCut = o.sleeves === 'short' ? 1.27 : 0.885
+  for (const [side, sx] of [['l', 1], ['r', -1]]) {
+    const sh = B[side + 'sh']
+    const el = B[side + 'el']
+    const wr = B[side + 'wr']
+    const A = [
+      [1.5, 0.028, 0.155], [1.475, 0.05, 0.172], [1.43, 0.058, 0.184], [1.36, 0.054, 0.186], [1.26, 0.047, 0.186], [1.17, 0.042, 0.186],
+      [1.13, 0.04, 0.186], [1.08, 0.042, 0.186], [0.99, 0.037, 0.186], [0.91, 0.03, 0.186], [0.865, 0.027, 0.186],
+    ]
+    tube(
+      A.map(([y, r, x]) => {
+        let w
+        if (y > 1.4) w = mix(B.chest, sh, smooth01(1.5 - y, 0, 0.1) * 0.6 + 0.4)
+        else if (y > 1.17) w = mix(sh, el, 0)
+        else if (y > 1.09) w = mix(sh, el, smooth01(1.17 - y, 0, 0.08))
+        else if (y > 0.89) w = mix(el, wr, 0)
+        else w = mix(el, wr, smooth01(0.89 - y, 0, 0.03))
+        const sleeve = y > sleeveCut
+        const rr = sleeve ? r * 1.06 : r
+        return { y, x: sx * x, z: -0.005, rx: rr, rz: rr * 0.92, w, c: sleeve ? C.top : C.skin }
+      }),
+    )
+  }
+  // legs
+  for (const [side, sx] of [['l', 1], ['r', -1]]) {
+    const th = B[side + 'th']
+    const kn = B[side + 'kn']
+    const Lg = [
+      [1.0, 0.06, 0], [0.955, 0.09, 0], [0.88, 0.088, 0.004], [0.75, 0.078, 0.006], [0.62, 0.064, 0.004], [0.53, 0.057, 0.004], [0.46, 0.057, -0.004],
+      [0.36, 0.059, -0.012], [0.25, 0.048, -0.006], [0.15, 0.04, 0], [0.09, 0.038, 0],
+    ]
+    tube(
+      Lg.map(([y, r, z]) => {
+        let w
+        if (y > 0.9) w = mix(B.hips, th, smooth01(1.0 - y, 0, 0.1) * 0.7 + 0.3)
+        else if (y > 0.55) w = mix(th, kn, 0)
+        else if (y > 0.47) w = mix(th, kn, smooth01(0.55 - y, 0, 0.08))
+        else w = mix(kn, th, 0)
+        return { y, x: sx * 0.09, z, rx: r, rz: r * 0.96, w, c: C.pants }
+      }),
+    )
+  }
+
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(clr, 3))
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4))
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  const m = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: 0.8,
+    sheen: 0.18,
+    sheenRoughness: 0.8,
+    sheenColor: new THREE.Color('#ffffff'),
+  })
+  const mesh = new THREE.SkinnedMesh(g, m)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4())
+  return mesh
+}
+
 /**
  * opts: skin, hair, hairStyle ('short' | 'bun' | 'none'), top, topLong, pants, shoes, sole,
  *       apron (colour) , chefHat, sleeves ('long'|'short'), beard
@@ -204,20 +362,13 @@ export class Human {
     const root = (this.root = new THREE.Group())
     const hips = (this.hips = joint(root, 0, 0.97, 0))
 
-    // pelvis
-    const pelvis = sphere(0.14, pants, 1, 0.72, 0.7)
-    pelvis.position.y = -0.01
-    hips.add(pelvis)
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.012, 8, 32), mat(opts.belt || '#2a1a12', 0.5))
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.157, 0.008, 8, 40), mat(opts.belt || '#2a1a12', 0.5))
     belt.rotation.x = Math.PI / 2
-    belt.scale.y = 0.7
-    belt.position.y = 0.06
+    belt.scale.y = 0.69
+    belt.position.y = 0.018
     hips.add(belt)
 
     const spine = (this.spine = joint(hips, 0, 0.04, 0))
-    const t = torso(0.5, 0.14, 0.132, 0.17, 0.12, top)
-    t.position.y = -0.03
-    spine.add(t)
     if (opts.apron) {
       const ap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.72, 24, 1, true, -Math.PI * 0.42, Math.PI * 0.84), clothMat(opts.apron, 0.95))
       ap.material.side = THREE.DoubleSide
@@ -242,29 +393,16 @@ export class Human {
       chest.add(collar)
     }
     if (opts.collar) {
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.014, 8, 24), top)
-      collar.rotation.x = Math.PI / 2 - 0.25
-      collar.position.set(0, 0.19, 0.005)
-      chest.add(collar)
-      if (opts.innerShirt) {
-        const tee = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), clothMat(opts.innerShirt))
-        tee.position.set(0, 0.13, 0.093)
-        tee.rotation.x = -0.25
-        chest.add(tee)
+      // shirt collar: two soft flaps either side of the open neck
+      for (const sx of [-1, 1]) {
+        const flap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.006, 0.045), top)
+        flap.position.set(sx * 0.045, 0.175, 0.07)
+        flap.rotation.set(-0.9, sx * 0.5, sx * 0.35)
+        flap.castShadow = true
+        chest.add(flap)
       }
     }
-
-    const yoke = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.24, 8, 20), top)
-    yoke.rotation.z = Math.PI / 2
-    yoke.scale.set(1, 1, 0.75)
-    yoke.position.set(0, 0.145, -0.005)
-    yoke.castShadow = true
-    chest.add(yoke)
     const neck = (this.neck = joint(chest, 0, 0.2, 0.0))
-    const neckM = limb(0.09, 0.045, 0.05, skin)
-    neckM.rotation.x = Math.PI
-    neckM.position.y = -0.02
-    neck.add(neckM)
 
     const head = (this.head = joint(neck, 0, 0.1, 0.01))
     head.scale.setScalar(opts.headScale ?? 1.14)
@@ -276,24 +414,7 @@ export class Human {
     this.arm = {}
     for (const [side, sx] of [['l', 1], ['r', -1]]) {
       const sh = joint(chest, sx * 0.185, 0.15, -0.005)
-      const delt = sphere(0.05, top, 1, 1.05, 0.95)
-      delt.position.y = -0.01
-      sh.add(delt)
-      const upper = limb(armLen[0], 0.05, 0.04, sleeveLong ? top : top)
-      sh.add(upper)
-      if (!sleeveLong) {
-        const sk = limb(armLen[0] * 0.55, 0.041, 0.037, skin)
-        sk.position.y = -armLen[0] * 0.45
-        sh.add(sk)
-      }
       const el = joint(sh, 0, -armLen[0], 0)
-      const fore = limb(armLen[1], 0.039, 0.03, sleeveLong ? top : skin)
-      el.add(fore)
-      if (sleeveLong) {
-        const wrist = limb(0.04, 0.03, 0.028, skin)
-        wrist.position.y = -armLen[1] + 0.01
-        el.add(wrist)
-      }
       const wr = joint(el, 0, -armLen[1] - 0.02, 0)
       const hd = hand(skin, sx)
       hd.rotation.y = -sx * Math.PI / 2 // palms face the body
@@ -305,13 +426,17 @@ export class Human {
     this.leg = {}
     for (const [side, sx] of [['l', 1], ['r', -1]]) {
       const th = joint(hips, sx * 0.09, -0.03, 0)
-      th.add(limb(0.43, 0.082, 0.058, pants))
       const kn = joint(th, 0, -0.43, 0)
-      kn.add(limb(0.42, 0.058, 0.044, pants))
       const ft = joint(kn, 0, -0.43, 0)
       ft.add(shoe(shoes, sole))
       this.leg[side] = { th, kn, ft }
     }
+
+    // one continuous skinned body over the joints: no seams at shoulders, elbows, hips, knees
+    root.updateMatrixWorld(true)
+    this.body = skinnedBody(this, opts, { skin: opts.skin, top: opts.top, pants: opts.pants })
+    root.add(this.body)
+    this.seed = Math.random() * 10
 
     this.current = { ...STAND }
     this.apply(STAND)
@@ -322,6 +447,7 @@ export class Human {
     skull.position.y = 0.1
     head.add(skull)
     const jaw = sphere(0.075, skin, 1.0, 0.8, 1.0, 24)
+    jaw.userData.y0 = 0.045
     jaw.position.set(0, 0.045, 0.02)
     head.add(jaw)
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.045, 12), skin)
@@ -334,29 +460,45 @@ export class Human {
       ear.position.set(sx * 0.09, 0.1, 0)
       head.add(ear)
       // eye socket shading + eye
+      // the eyeball is a group so it can rotate to look at things and close to blink
+      const eye = new THREE.Group()
+      eye.position.set(sx * 0.035, 0.118, 0.082)
+      head.add(eye)
       const white = sphere(0.016, new THREE.MeshPhysicalMaterial({ color: '#efe9e2', roughness: 0.15, clearcoat: 1 }), 1, 0.82, 0.6, 16)
-      white.position.set(sx * 0.035, 0.118, 0.082)
-      head.add(white)
+      eye.add(white)
       const iris = sphere(0.0095, new THREE.MeshPhysicalMaterial({ color: o.eyes || '#3a2414', roughness: 0.1, clearcoat: 1 }), 1, 1, 0.4, 16)
-      iris.position.set(sx * 0.035, 0.118, 0.093)
-      head.add(iris)
+      iris.position.set(0, 0, 0.011)
+      eye.add(iris)
       const pupil = sphere(0.0048, new THREE.MeshBasicMaterial({ color: '#0b0705' }), 1, 1, 0.4, 10)
-      pupil.position.set(sx * 0.035, 0.118, 0.0965)
-      head.add(pupil)
+      pupil.position.set(0, 0, 0.0145)
+      eye.add(pupil)
       const glint = sphere(0.0022, new THREE.MeshBasicMaterial({ color: '#ffffff' }), 1, 1, 0.5, 8)
-      glint.position.set(sx * 0.035 + 0.003, 0.1215, 0.0985)
-      head.add(glint)
+      glint.position.set(0.003, 0.0035, 0.0165)
+      eye.add(glint)
+      ;(this.eyes = this.eyes || []).push(eye)
       const lid = sphere(0.0168, skin, 1.05, 0.42, 0.62, 12)
       lid.position.set(sx * 0.035, 0.13, 0.081)
       head.add(lid)
       const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, 0.026, 4, 8), hairM)
       brow.rotation.z = Math.PI / 2 + sx * 0.12
       brow.position.set(sx * 0.036, 0.147, 0.09)
+      ;(this.brows = this.brows || []).push(brow)
       head.add(brow)
     }
     const lips = sphere(0.016, new THREE.MeshPhysicalMaterial({ color: new THREE.Color(o.skin).multiplyScalar(0.72), roughness: 0.4 }), 1.6, 0.42, 0.6, 12)
     lips.position.set(0, 0.052, 0.085)
     head.add(lips)
+    // dark mouth interior that shows when the lips part
+    const mouth = sphere(0.013, new THREE.MeshBasicMaterial({ color: '#2a0f0c' }), 1.5, 0.05, 0.4, 12)
+    mouth.position.set(0, 0.051, 0.089)
+    head.add(mouth)
+    const teeth = sphere(0.011, new THREE.MeshBasicMaterial({ color: '#f2ece2' }), 1.4, 0.05, 0.4, 10)
+    teeth.position.set(0, 0.0545, 0.0905)
+    head.add(teeth)
+    this.lips = lips
+    this.mouth = mouth
+    this.teeth = teeth
+    this.jaw = jaw
     if (o.beard) {
       const b = sphere(0.08, hairM, 1.02, 0.7, 1.02, 24)
       b.position.set(0, 0.045, 0.018)
@@ -432,14 +574,14 @@ export class Human {
   apply(p) {
     this.current = p
     this.hips.position.y = 0.97 + p.hipsY
-    this.hips.rotation.set(p.hipsX, 0, p.hipsZ)
-    this.spine.rotation.set(p.spineX + p.rootLean, p.chestY * 0.4, 0)
+    this.hips.rotation.set(p.hipsX, p.hipsYaw || 0, p.hipsZ)
+    this.spine.rotation.set(p.spineX + p.rootLean, p.chestY * 0.4 - (p.hipsYaw || 0), 0)
     this.chest.rotation.set(p.chestX, p.chestY * 0.6, 0)
     this.neck.rotation.set(p.neckX, p.headY * 0.4, 0)
     this.head.rotation.set(p.headX, p.headY * 0.6, p.headZ)
     for (const s of ['l', 'r']) {
       const L = this.leg[s]
-      L.th.rotation.set(p[s + 'ThighX'] - p.hipsX, 0, p[s + 'ThighZ'] - p.hipsZ)
+      L.th.rotation.set(p[s + 'ThighX'] - p.hipsX, -(p.hipsYaw || 0) * 0.6, p[s + 'ThighZ'] - p.hipsZ)
       L.kn.rotation.set(p[s + 'ShinX'], 0, 0)
       L.ft.rotation.set(p[s + 'FootX'], 0, 0)
       const A = this.arm[s]
@@ -448,6 +590,69 @@ export class Human {
       A.el.rotation.set(p[s + 'ElbowX'], 0, 0)
       A.wr.rotation.set(p[s + 'HandX'], p[s + 'HandY'], p[s + 'HandZ'])
     }
+  }
+
+  // Faces: blinking, eyes that follow a target, talking and smiling.
+  // f = { look: Vector3 (world) | null, talk: 0..1, smile: 0..1, brow: 0..1 }
+  face(time, f = {}) {
+    if (!this.eyes) return
+    const t = time + this.seed
+    // blinks every 2.5–5 s, quick close and slower open, sometimes a double blink
+    const period = 3.4 + Math.sin(this.seed * 7) * 1.1
+    const tb = t % period
+    const blink = tb < 0.07 ? tb / 0.07 : tb < 0.2 ? 1 - (tb - 0.07) / 0.13 : 0
+    const dbl = Math.floor(t / period) % 3 === 0 && tb > 0.3 && tb < 0.5 ? Math.sin(((tb - 0.3) / 0.2) * Math.PI) : 0
+    const closed = Math.max(blink, dbl)
+    let yaw = 0
+    let pitch = 0
+    if (f.look) {
+      this.root.updateMatrixWorld(true)
+      const local = this.head.worldToLocal(f.look.clone()).sub(new THREE.Vector3(0, 0.118, 0.082))
+      yaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -0.55, 0.55)
+      pitch = THREE.MathUtils.clamp(-Math.atan2(local.y, Math.hypot(local.x, local.z)), -0.4, 0.45)
+    }
+    // tiny saccades: real eyes never hold perfectly still
+    const sac = Math.floor(t * 1.7)
+    yaw += Math.sin(sac * 12.9898) * 0.04
+    pitch += Math.sin(sac * 78.233) * 0.025
+    for (const e of this.eyes) {
+      e.rotation.set(pitch, yaw, 0)
+      e.scale.y = 1 - closed * 0.92
+    }
+    const talk = f.talk || 0
+    const smile = f.smile || 0
+    // syllable rhythm: two overlapping frequencies so speech doesn't look mechanical
+    const open = talk * Math.max(0, Math.sin(t * 13) * 0.6 + Math.sin(t * 7.3 + 1) * 0.5)
+    this.lips.scale.set(1.6 + smile * 0.45 - open * 0.25, 0.42 + open * 0.55, 0.6)
+    this.lips.position.y = 0.052 - open * 0.005 + smile * 0.002
+    this.mouth.scale.set(1.5 + smile * 0.3, 0.05 + open * 0.75 + smile * 0.12, 0.4)
+    this.teeth.scale.set(1.4 + smile * 0.3, 0.05 + smile * 0.25, 0.4)
+    this.jaw.position.y = this.jaw.userData.y0 - open * 0.006
+    const browUp = (f.brow || 0) * 0.006 + smile * 0.002 + talk * Math.max(0, Math.sin(t * 2.3)) * 0.003
+    this.brows.forEach((b) => (b.position.y = 0.147 + browUp))
+  }
+
+  // Damped pose: every joint eases toward its target with critically damped smoothing,
+  // plus breathing and small idle shifts so nobody is ever frozen.
+  drive(target, dt, time, opts = {}) {
+    if (!this.sm || opts.snap) this.sm = { ...target }
+    const k = 1 - Math.exp(-(opts.stiffness ?? 16) * Math.min(dt, 0.05))
+    const out = {}
+    for (const key in target) {
+      this.sm[key] += (target[key] - this.sm[key]) * k
+      out[key] = this.sm[key]
+    }
+    const t = time + this.seed
+    const breath = Math.sin(t * 1.55)
+    out.chestX += breath * 0.012
+    out.lShoulderZ += breath * 0.01
+    out.rShoulderZ -= breath * 0.01
+    out.neckX = (out.neckX || 0) - breath * 0.006
+    const idle = opts.idle ?? 1
+    out.headY += Math.sin(t * 0.37) * 0.03 * idle
+    out.headZ += Math.sin(t * 0.29 + 1) * 0.02 * idle
+    out.hipsZ += Math.sin(t * 0.21) * 0.008 * idle
+    this.apply(out)
   }
 
   place(x, z, heading, y = 0) {
