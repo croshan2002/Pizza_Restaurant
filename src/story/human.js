@@ -267,6 +267,7 @@ export class Human {
     neck.add(neckM)
 
     const head = (this.head = joint(neck, 0, 0.1, 0.01))
+    head.scale.setScalar(opts.headScale ?? 1.14)
     this.buildHead(head, skin, hairM, opts)
 
     // arms
@@ -333,18 +334,24 @@ export class Human {
       ear.position.set(sx * 0.09, 0.1, 0)
       head.add(ear)
       // eye socket shading + eye
-      const white = sphere(0.0125, new THREE.MeshPhysicalMaterial({ color: '#efe9e2', roughness: 0.15, clearcoat: 1 }), 1, 0.82, 0.6, 16)
-      white.position.set(sx * 0.034, 0.118, 0.084)
+      const white = sphere(0.016, new THREE.MeshPhysicalMaterial({ color: '#efe9e2', roughness: 0.15, clearcoat: 1 }), 1, 0.82, 0.6, 16)
+      white.position.set(sx * 0.035, 0.118, 0.082)
       head.add(white)
-      const iris = sphere(0.0072, new THREE.MeshPhysicalMaterial({ color: '#2a1a10', roughness: 0.1, clearcoat: 1 }), 1, 1, 0.4, 12)
-      iris.position.set(sx * 0.034, 0.118, 0.092)
+      const iris = sphere(0.0095, new THREE.MeshPhysicalMaterial({ color: o.eyes || '#3a2414', roughness: 0.1, clearcoat: 1 }), 1, 1, 0.4, 16)
+      iris.position.set(sx * 0.035, 0.118, 0.093)
       head.add(iris)
-      const lid = sphere(0.0135, skin, 1.05, 0.45, 0.65, 12)
-      lid.position.set(sx * 0.034, 0.127, 0.083)
+      const pupil = sphere(0.0048, new THREE.MeshBasicMaterial({ color: '#0b0705' }), 1, 1, 0.4, 10)
+      pupil.position.set(sx * 0.035, 0.118, 0.0965)
+      head.add(pupil)
+      const glint = sphere(0.0022, new THREE.MeshBasicMaterial({ color: '#ffffff' }), 1, 1, 0.5, 8)
+      glint.position.set(sx * 0.035 + 0.003, 0.1215, 0.0985)
+      head.add(glint)
+      const lid = sphere(0.0168, skin, 1.05, 0.42, 0.62, 12)
+      lid.position.set(sx * 0.035, 0.13, 0.081)
       head.add(lid)
       const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, 0.026, 4, 8), hairM)
       brow.rotation.z = Math.PI / 2 + sx * 0.12
-      brow.position.set(sx * 0.035, 0.142, 0.089)
+      brow.position.set(sx * 0.036, 0.147, 0.09)
       head.add(brow)
     }
     const lips = sphere(0.016, new THREE.MeshPhysicalMaterial({ color: new THREE.Color(o.skin).multiplyScalar(0.72), roughness: 0.4 }), 1.6, 0.42, 0.6, 12)
@@ -367,11 +374,39 @@ export class Human {
       const back = sphere(0.1, hairM, 0.93, 0.95, 0.9)
       back.position.set(0, 0.1, -0.03)
       head.add(back)
+      if (o.hairStyle === 'swoop') {
+        // a full, swept quiff like an animated-film lead
+        const top = sphere(0.1, hairM, 1.0, 0.55, 1.12, 32)
+        top.position.set(0.005, 0.19, 0.005)
+        top.rotation.set(-0.25, 0, -0.12)
+        head.add(top)
+        const quiff = sphere(0.06, hairM, 1.35, 0.6, 0.9, 24)
+        quiff.position.set(0.02, 0.205, 0.07)
+        quiff.rotation.set(-0.5, 0, -0.25)
+        head.add(quiff)
+      }
       if (o.hairStyle === 'bun') {
         const bun = sphere(0.045, hairM)
         bun.position.set(0, 0.17, -0.1)
         head.add(bun)
       }
+    }
+    if (o.cap) {
+      const cm = clothMat(o.cap, 0.8)
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.108, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), cm)
+      crown.scale.set(1, 0.75, 1.05)
+      crown.position.set(0, 0.15, -0.005)
+      crown.castShadow = true
+      head.add(crown)
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.008, 24, 1, false, -Math.PI / 2, Math.PI), cm)
+      brim.scale.set(1, 1, 0.9)
+      brim.position.set(0, 0.155, 0.085)
+      brim.rotation.x = 0.12
+      head.add(brim)
+      const badge = new THREE.Mesh(new THREE.CircleGeometry(0.018, 16), new THREE.MeshBasicMaterial({ color: '#ffffff' }))
+      badge.position.set(0, 0.2, 0.103)
+      badge.rotation.x = -0.4
+      head.add(badge)
     }
     if (o.chefHat) {
       // kept in its own group so it can ride on a Mixamo character's head too

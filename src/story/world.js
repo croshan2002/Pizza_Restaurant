@@ -33,6 +33,7 @@ export function buildWorld(scene) {
   const W = {}
   const tex = {
     floor: T.woodFloor(),
+    stone: T.stoneTile(),
     brick: T.brick(),
     tile: T.subwayTile(),
     marble: T.marble(),
@@ -42,8 +43,11 @@ export function buildWorld(scene) {
     kfloor: T.kitchenFloor(),
   }
   const M = (W.mat = {
-    floor: new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.55, metalness: 0 }),
-    brick: new THREE.MeshStandardMaterial({ map: tex.brick, roughness: 0.92 }),
+    floor: new THREE.MeshStandardMaterial({ map: tex.stone, color: '#b9b1a8', roughness: 0.42 }),
+    red: new THREE.MeshPhysicalMaterial({ color: '#c8202a', roughness: 0.35, clearcoat: 0.6 }),
+    cushion: new THREE.MeshPhysicalMaterial({ color: '#c42a26', roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color('#ff8a7a') }),
+    darkMetal: new THREE.MeshStandardMaterial({ color: '#2b2626', roughness: 0.45, metalness: 0.6 }),
+    brick: new THREE.MeshStandardMaterial({ map: tex.brick, color: '#ffd9c4', roughness: 0.92 }),
     tile: new THREE.MeshPhysicalMaterial({ map: tex.tile, roughness: 0.18, clearcoat: 0.6 }),
     marble: new THREE.MeshPhysicalMaterial({ map: tex.marble, color: '#cfccc5', roughness: 0.3, clearcoat: 0.3 }),
     walnut: new THREE.MeshPhysicalMaterial({ map: tex.walnut, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
@@ -51,7 +55,7 @@ export function buildWorld(scene) {
     steel: new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.28, metalness: 0.95 }),
     brushed: new THREE.MeshStandardMaterial({ color: '#a7abb0', roughness: 0.38, metalness: 0.9 }),
     plaster: new THREE.MeshStandardMaterial({ map: tex.plaster, roughness: 0.95 }),
-    ceiling: new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.95 }),
+    ceiling: new THREE.MeshStandardMaterial({ color: '#f1e6d6', roughness: 0.9 }),
     beam: new THREE.MeshStandardMaterial({ map: tex.walnut, color: '#9a8070', roughness: 0.8 }),
     glass: new THREE.MeshPhysicalMaterial({ color: '#c8d6d8', roughness: 0.03, metalness: 0, transparent: true, opacity: 0.16, envMapIntensity: 2.2, depthWrite: false }),
     clearGlass: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.02, transparent: true, opacity: 0.25, envMapIntensity: 2, depthWrite: false }),
@@ -67,26 +71,34 @@ export function buildWorld(scene) {
   const root = new THREE.Group()
   scene.add(root)
 
-  // ---- ground, street ----------------------------------------------------
-  const street = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), M.asphalt)
-  street.rotation.x = -Math.PI / 2
-  street.position.set(0, -0.12, 19)
-  street.receiveShadow = true
-  root.add(street)
-  const walkway = box(30, 0.12, 4.4, M.concrete, 0, -0.06, 2.35, root)
-  walkway.castShadow = false
-  const kerb = box(30, 0.14, 0.18, M.concrete, 0, -0.05, 4.6, root)
-  kerb.castShadow = false
-  // road markings
-  for (let i = -6; i < 6; i++) box(1.6, 0.005, 0.12, new THREE.MeshStandardMaterial({ color: '#c9c3a8', roughness: 0.8 }), i * 3.2, -0.115, 9, root)
+  // ---- ground: the mall concourse outside the shop ------------------------
+  const mallFloor = new THREE.Mesh(new THREE.PlaneGeometry(40, 16), M.floor)
+  mallFloor.rotation.x = -Math.PI / 2
+  mallFloor.position.set(0, 0, 8)
+  mallFloor.receiveShadow = true
+  root.add(mallFloor)
+  // far side of the concourse: warm walls and shop lights
+  const farWall = box(40, 6, 0.3, new THREE.MeshStandardMaterial({ map: T.plaster('#e8d8c4'), roughness: 0.9 }), 0, 3, 14, root)
+  farWall.castShadow = false
+  for (let i = -4; i <= 4; i++) {
+    const dl = new THREE.Mesh(new THREE.CircleGeometry(0.12, 20), new THREE.MeshBasicMaterial({ color: '#fff3dc' }))
+    dl.rotation.x = Math.PI / 2
+    dl.position.set(i * 3.2, 4.49, 6)
+    root.add(dl)
+  }
+  const mallCeil = box(40, 0.1, 14, M.ceiling, 0, 4.55, 7.2, root)
+  mallCeil.castShadow = false
 
   // ---- interior floor ----------------------------------------------------
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), M.floor)
+  floor.material = M.floor.clone()
+  floor.material.map = tex.stone.clone()
+  floor.material.map.repeat.set(4, 3)
   floor.rotation.x = -Math.PI / 2
   floor.position.set(0, 0, -4)
   floor.receiveShadow = true
   root.add(floor)
-  const kf = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.7), M.kfloor)
+  const kf = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.7), M.tile)
   kf.rotation.x = -Math.PI / 2
   kf.position.set(3.1, 0.003, -6.65)
   kf.receiveShadow = true
@@ -104,9 +116,20 @@ export function buildWorld(scene) {
   const wallR = box(0.2, H, 8, M.plaster, 6.1, H / 2, -4, root)
   const ceil = box(12.4, 0.1, 8.2, M.ceiling, 0, H + 0.05, -4, root)
   ceil.castShadow = false
-  for (let i = 0; i < 6; i++) box(12, 0.16, 0.14, M.beam, 0, H - 0.08, -0.6 - i * 1.45, root)
+  for (let i = 0; i < 26; i++) box(0.08, 0.14, 4.2, M.oak, -4.4 + i * 0.2, H - 0.12, -3.6, root).castShadow = false
+  for (const [x, z] of [[-5.2, -1], [-0.6, -1], [-5.2, -6.6], [-0.6, -6.6], [2, -1.2], [4.5, -1.2], [2, -3.2], [4.5, -3.2]]) {
+    const dl = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), new THREE.MeshBasicMaterial({ color: '#fff4de' }))
+    dl.rotation.x = Math.PI / 2
+    dl.position.set(x, H - 0.005, z)
+    root.add(dl)
+  }
   // skirting
   box(0.04, 0.12, 8, M.walnut, -5.99, 0.06, -4, root)
+
+  // "Good Pizza, Good Mood" mural on the back wall
+  const mural = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.1), new THREE.MeshStandardMaterial({ map: T.moodMural(), roughness: 0.9 }))
+  mural.position.set(-2.6, 1.75, -7.99)
+  root.add(mural)
 
   // chalkboard on the left wall
   const chalk = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.5), new THREE.MeshStandardMaterial({ map: T.chalkboard(), roughness: 0.95 }))
@@ -175,16 +198,18 @@ export function buildWorld(scene) {
 }
 
 function buildFacade(root, M, W) {
-  const frame = M.steelBlack
-  const facadeMat = new THREE.MeshStandardMaterial({ color: '#2e2722', roughness: 0.7, metalness: 0.2 })
+  const frame = M.darkMetal
+  const facadeMat = M.red
   const z = 0.075
   const { hingeX, width, height } = LAYOUT.door
   // solid parts
   box(1.95, 0.45, 0.15, facadeMat, -5.0, 0.225, z, root)
   box(8.9, 0.45, 0.15, facadeMat, 1.45, 0.225, z, root)
-  box(12.2, 1.3, 0.15, facadeMat, 0, 3.25, z, root)
+  box(12.2, 1.3, 0.15, new THREE.MeshStandardMaterial({ color: '#2a2120', roughness: 0.6 }), 0, 3.25, z, root)
+  box(12.3, 0.12, 0.3, facadeMat, 0, 3.94, z + 0.05, root)
+  for (const x of [-6.12, 6.12]) box(0.3, 4.0, 0.3, facadeMat, x, 2.0, z + 0.05, root)
   // neighbouring walls so the street view isn't empty
-  const neighbour = new THREE.MeshStandardMaterial({ map: T.plaster('#7d7468'), roughness: 0.95 })
+  const neighbour = new THREE.MeshStandardMaterial({ map: T.brick(), color: '#ffd2b8', roughness: 0.9 })
   box(8, 5, 0.3, neighbour, -10.1, 2.5, 0.1, root)
   box(8, 5, 0.3, neighbour, 10.1, 2.5, 0.1, root)
   box(12.4, 1.2, 0.3, neighbour, 0, 4.5, 0.1, root)
@@ -250,16 +275,12 @@ function buildFacade(root, M, W) {
   W.doorHandle = new THREE.Vector3(hingeX + width - 0.14, 1.05, 0.15)
 
   // illuminated sign above the shopfront
-  const signMat = new THREE.MeshStandardMaterial({ map: T.signBoard(), emissive: '#ffffff', emissiveMap: T.signBoard(), emissiveIntensity: 1.4, roughness: 0.5 })
-  const sb = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.05), signMat)
-  sb.position.set(-1.6, 3.28, 0.17)
+  const signTex = T.pizzaSign()
+  const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false })
+  signMat.color.setScalar(1.7)
+  const sb = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), signMat)
+  sb.position.set(-0.6, 3.25, 0.16)
   root.add(sb)
-  // awning
-  const awn = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.04, 1.1), new THREE.MeshStandardMaterial({ color: '#3a1a14', roughness: 0.85 }))
-  awn.position.set(-2.4, 2.72, 0.6)
-  awn.rotation.x = 0.22
-  awn.castShadow = true
-  root.add(awn)
   // wall lanterns either side of the door
   for (const x of [hingeX - 0.35, hingeX + width + 0.35]) {
     const l = box(0.12, 0.26, 0.12, M.steelBlack, x, 2.15, 0.22, root)
@@ -268,7 +289,9 @@ function buildFacade(root, M, W) {
     root.add(bulb)
     l.castShadow = false
   }
-  // a planter and a menu stand on the pavement
+  // big concrete planter and a menu stand on the concourse
+  box(2.2, 0.6, 0.8, new THREE.MeshStandardMaterial({ color: '#9a9690', roughness: 0.85 }), 3.6, 0.3, 0.75, root)
+  for (const x of [2.8, 3.6, 4.4]) plant(root, M, x, 0.75, 0.6)
   plant(root, M, -5.3, 0.6)
   const stand = new THREE.Group()
   const board = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.9), new THREE.MeshStandardMaterial({ map: T.chalkboard(), roughness: 0.95 }))
@@ -284,7 +307,7 @@ function buildFacade(root, M, W) {
 function makeTable(M, w, d) {
   const g = new THREE.Group()
   const h = LAYOUT.table.h
-  box(w, 0.04, d, M.walnut, 0, h - 0.02, 0, g)
+  box(w, 0.04, d, M.oak, 0, h - 0.02, 0, g)
   // pedestal base
   const col = cyl(0.04, 0.04, h - 0.05, M.steelBlack, 16)
   col.position.y = (h - 0.05) / 2
@@ -299,33 +322,41 @@ function makeTable(M, w, d) {
 function makeChair(M) {
   const g = new THREE.Group()
   const seatH = 0.46
-  box(0.44, 0.035, 0.42, M.oak, 0, seatH, 0, g)
-  for (const [x, z] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]]) {
-    const l = cyl(0.016, 0.013, seatH, M.oak, 10)
-    l.position.set(x, seatH / 2, z)
+  box(0.44, 0.03, 0.42, M.darkMetal, 0, seatH - 0.03, 0, g)
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.4, 1, 1, 1), M.cushion)
+  seat.position.set(0, seatH + 0.012, 0.01)
+  seat.castShadow = seat.receiveShadow = true
+  g.add(seat)
+  for (const [x, z] of [[-0.2, -0.18], [0.2, -0.18], [-0.2, 0.18], [0.2, 0.18]]) {
+    const l = cyl(0.013, 0.011, seatH - 0.03, M.darkMetal, 10)
+    l.position.set(x, (seatH - 0.03) / 2, z)
     g.add(l)
   }
-  for (const x of [-0.19, 0.19]) {
-    const p = cyl(0.016, 0.016, 0.42, M.oak, 10)
-    p.position.set(x, seatH + 0.21, -0.19)
-    p.rotation.x = -0.08
+  for (const x of [-0.2, 0.2]) {
+    const p = cyl(0.013, 0.013, 0.46, M.darkMetal, 10)
+    p.position.set(x, seatH + 0.23, -0.2)
+    p.rotation.x = -0.1
     g.add(p)
   }
-  box(0.42, 0.09, 0.025, M.oak, 0, seatH + 0.36, -0.205, g).rotation.x = -0.08
-  box(0.42, 0.04, 0.025, M.oak, 0, seatH + 0.2, -0.195, g).rotation.x = -0.08
+  const back = box(0.42, 0.26, 0.05, M.cushion, 0, seatH + 0.3, -0.215, g)
+  back.rotation.x = -0.1
   return g
 }
 
 function setTable(root, M, x, z, decorate) {
   const y = LAYOUT.table.h
   // candle in a glass and a small cruet
-  const cg = cyl(0.035, 0.03, 0.08, M.clearGlass, 16)
-  cg.position.set(x + 0.32, y + 0.04, z)
-  root.add(cg)
-  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffcf80' }))
-  flame.scale.y = 2
-  flame.position.set(x + 0.32, y + 0.065, z)
-  root.add(flame)
+  const pot = cyl(0.045, 0.035, 0.08, M.ceramic, 16)
+  pot.position.set(x + 0.32, y + 0.04, z)
+  root.add(pot)
+  for (let i = 0; i < 7; i++) {
+    const lf = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: '#3f8a35', roughness: 0.6 }))
+    lf.scale.set(0.45, 1, 0.25)
+    const a = (i / 7) * Math.PI * 2
+    lf.position.set(x + 0.32 + Math.cos(a) * 0.025, y + 0.12, z + Math.sin(a) * 0.025)
+    lf.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6)
+    root.add(lf)
+  }
   const oil = cyl(0.022, 0.026, 0.16, new THREE.MeshPhysicalMaterial({ color: '#9a8a2a', roughness: 0.05, transparent: true, opacity: 0.7 }), 16)
   oil.position.set(x - 0.38, y + 0.08, z + 0.05)
   root.add(oil)
@@ -362,23 +393,25 @@ function pendant(root, M, x, z) {
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff1d6' }))
   bulb.position.set(x, y - 0.14, z)
   root.add(bulb)
-  const light = new THREE.PointLight('#ffb978', 3.2, 5.5, 1.6)
+  const light = new THREE.PointLight('#ffc48a', 4.5, 6, 1.5)
   light.position.set(x, y - 0.2, z)
   root.add(light)
   return light
 }
 
-function plant(root, M, x, z) {
-  const pot = cyl(0.17, 0.13, 0.36, new THREE.MeshStandardMaterial({ color: '#7d4a33', roughness: 0.85 }), 24)
-  pot.position.set(x, 0.18, z)
-  root.add(pot)
-  const leafM = new THREE.MeshStandardMaterial({ color: '#2f5a2c', roughness: 0.7, side: THREE.DoubleSide })
+function plant(root, M, x, z, y0 = 0) {
+  if (!y0) {
+    const pot = cyl(0.17, 0.13, 0.36, new THREE.MeshStandardMaterial({ color: '#e9e4dc', roughness: 0.5 }), 24)
+    pot.position.set(x, 0.18, z)
+    root.add(pot)
+  }
+  const leafM = new THREE.MeshPhysicalMaterial({ color: '#3f8f36', roughness: 0.45, clearcoat: 0.4, side: THREE.DoubleSide })
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2 + i
-    const lf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 6), leafM)
-    lf.scale.set(0.35, 0.05, 1)
-    const r = 0.08 + (i % 3) * 0.05
-    lf.position.set(x + Math.cos(a) * r, 0.45 + (i % 5) * 0.12, z + Math.sin(a) * r)
+    const lf = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 6), leafM)
+    lf.scale.set(0.42, 0.05, 1)
+    const r = 0.08 + (i % 3) * 0.06
+    lf.position.set(x + Math.cos(a) * r, y0 + 0.45 + (i % 5) * 0.12, z + Math.sin(a) * r)
     lf.rotation.set(0.6 + (i % 4) * 0.2, a, 0.4)
     lf.castShadow = true
     root.add(lf)
@@ -392,10 +425,37 @@ function buildCounter(root, M, W) {
   const len = x1 - x0
   const cx = (x0 + x1) / 2
   // body with vertical oak slats
-  box(len, h - 0.05, 0.55, new THREE.MeshStandardMaterial({ color: '#2a211b', roughness: 0.8 }), cx, (h - 0.05) / 2, z, root)
-  for (let x = x0 + 0.05; x < x1; x += 0.09) box(0.06, h - 0.12, 0.02, M.oak, x, (h - 0.12) / 2 + 0.06, z + 0.285, root).castShadow = false
-  box(len + 0.06, 0.05, 0.66, M.marble, cx, h - 0.025, z, root)
-  box(len, 0.08, 0.02, M.steelBlack, cx, 0.04, z + 0.29, root)
+  box(len, h - 0.05, 0.55, new THREE.MeshStandardMaterial({ color: '#3a2a1e', roughness: 0.8 }), cx, (h - 0.05) / 2, z, root)
+  const slat = new THREE.MeshStandardMaterial({ map: M.oak.map, color: '#f2c48a', roughness: 0.55 })
+  for (let x = x0 + 0.05; x < x1; x += 0.09) box(0.07, h - 0.16, 0.02, slat, x, (h - 0.16) / 2 + 0.06, z + 0.285, root).castShadow = false
+  // dark stone top with a warm LED strip glowing under its lip
+  box(len + 0.06, 0.06, 0.7, new THREE.MeshPhysicalMaterial({ color: '#34302d', roughness: 0.3, clearcoat: 0.6 }), cx, h - 0.03, z + 0.02, root)
+  const led = new THREE.Mesh(new THREE.BoxGeometry(len, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46b').multiplyScalar(3) }))
+  led.position.set(cx, h - 0.085, z + 0.33)
+  root.add(led)
+  for (const x of [1.2, 3.1, 5.0]) {
+    const wash = new THREE.SpotLight('#ffb35a', 2.5, 1.6, 1.2, 0.8, 1.2)
+    wash.position.set(x, h - 0.1, z + 0.42)
+    wash.target.position.set(x, 0, z + 0.3)
+    root.add(wash, wash.target)
+  }
+  box(len, 0.08, 0.02, M.darkMetal, cx, 0.04, z + 0.29, root)
+
+  // digital menu screens either side of the order board
+  for (const [x, w, map] of [[0.75, 1.1, T.menuBoard()], [4.5, 1.2, T.pizzaPhoto()]]) {
+    box(w + 0.08, w * 0.5625 + 0.08, 0.06, M.darkMetal, x, 2.5, -4.76, root)
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5625), new THREE.MeshBasicMaterial({ map, color: '#d8d8d8' }))
+    scr.position.set(x, 2.5, -4.725)
+    root.add(scr)
+    const rod = cyl(0.006, 0.006, 0.5, M.darkMetal, 6)
+    rod.position.set(x, 3.05, -4.76)
+    root.add(rod)
+  }
+  // "Life is better with Pizza" wood panel on the right wall
+  const life = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), new THREE.MeshStandardMaterial({ map: T.lifeIsBetter(), roughness: 0.6 }))
+  life.position.set(5.99, 1.55, -2.3)
+  life.rotation.y = -Math.PI / 2
+  root.add(life)
   // the pass: heat lamps
   for (const x of [1.25, 2.05]) {
     const lamp = cyl(0.11, 0.14, 0.12, M.steelBlack, 24)

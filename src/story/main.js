@@ -26,27 +26,27 @@ const canvas = document.getElementById('stage')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 0.95
+renderer.toneMappingExposure = 0.92
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color('#0a0e16')
+scene.background = new THREE.Color('#e9dccb')
 const pmrem = new THREE.PMREMGenerator(renderer)
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-scene.environmentIntensity = 0.32
+scene.environmentIntensity = 0.4
 
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.03, 80)
 
 const composer = new EffectComposer(renderer)
 composer.addPass(new RenderPass(scene, camera))
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.32, 0.5, 0.93)
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.45, 1.6)
 composer.addPass(bloom)
 composer.addPass(new OutputPass())
 
 // ---------------------------------------------------------------------------
 // lights
-scene.add(new THREE.HemisphereLight('#ffe7cc', '#2a1d14', 0.35))
+scene.add(new THREE.HemisphereLight('#fff1de', '#8a5a3a', 0.55))
 
 function spot(color, intensity, pos, target, angle, castShadow = true) {
   const s = new THREE.SpotLight(color, intensity, 14, angle, 0.65, 1.4)
@@ -62,14 +62,15 @@ function spot(color, intensity, pos, target, angle, castShadow = true) {
 }
 // warm practical-style key lights
 spot('#ffc996', 11, v3(-2.6, 3.2, -1.6), v3(-2.0, 0.6, -2.9), 0.75)
-spot('#ffe4c4', 3.5, v3(2.2, 3.2, -5.0), v3(2.4, 0.8, -6.3), 0.85)
-spot('#ffd7a8', 7, v3(-4.3, 3.2, -5.0), v3(-4, 0, -4.5), 0.9, false)
-// street lamp outside, cool moonlight fill
-const street = spot('#ffd9a0', 70, v3(-1.0, 5.5, 4.4), v3(-3.3, 0, 1.8), 0.7)
+spot('#ffe4c4', 3.0, v3(2.2, 3.2, -5.0), v3(2.4, 0.8, -6.3), 0.85)
+spot('#ffd7a8', 10, v3(-4.3, 3.2, -5.0), v3(-4, 0, -4.5), 0.9, false)
+spot('#ffe2c0', 9, v3(3.0, 3.2, -2.5), v3(3.0, 0, -3.5), 1.0, false)
+// bright mall concourse outside the shop
+const street = spot('#fff0dc', 22, v3(-1.5, 4.4, 4.2), v3(-3.0, 0, 1.2), 0.95)
 street.shadow.camera.far = 12
-const moon = new THREE.DirectionalLight('#8aa4d6', 0.35)
-moon.position.set(4, 8, 10)
-scene.add(moon)
+const mall = new THREE.DirectionalLight('#fff3e2', 0.5)
+mall.position.set(4, 8, 10)
+scene.add(mall)
 // interior glow spilling out of the windows
 const spill = new THREE.PointLight('#ffb070', 6, 6, 1.5)
 spill.position.set(-2.5, 1.8, -0.8)
@@ -81,18 +82,56 @@ const W = buildWorld(scene)
 const pizza = buildPizza(W.doughMat)
 scene.add(pizza.group)
 
+// the cast, dressed like the reference: blue shirt and jeans, staff in red with caps
 const customer = new Human({
-  skin: '#7d5038', hair: '#141110', hairStyle: 'short', beard: true,
-  top: '#7a3b2a', collar: true, innerShirt: '#ece8e0', pants: '#2b3446', shoes: '#ebe7df', sole: '#f6f3ee',
+  skin: '#a8714d', hair: '#3b2417', hairStyle: 'swoop',
+  top: '#2c5fcf', collar: true, innerShirt: '#2c5fcf', pants: '#1f2b4a', shoes: '#f4f2ee', sole: '#ffffff', belt: '#1a1a1a',
 })
 const waiter = new Human({
-  skin: '#9c6747', hair: '#1a1210', hairStyle: 'bun',
-  top: '#1b1b1d', sleeves: 'short', pants: '#2b3140', shoes: '#151515', sole: '#222', apron: '#5a3a26',
+  skin: '#b07a55', hair: '#2a1a12', hairStyle: 'bun', cap: '#c8202a',
+  top: '#c8202a', sleeves: 'short', collar: true, pants: '#1d1d1f', shoes: '#151515', sole: '#222', apron: '#1d1b1b',
 })
 const chef = new Human({
-  skin: '#7a4a2f', hair: '#16110e', hairStyle: 'short', beard: true, chefHat: true, chefJacket: true,
-  top: '#f4f2ec', pants: '#1e1e20', shoes: '#151515', sole: '#222', apron: '#2f2f33',
+  skin: '#8a5a3c', hair: '#16110e', hairStyle: 'short', chefHat: true, chefJacket: true,
+  top: '#f4f2ec', pants: '#1e1e20', shoes: '#151515', sole: '#222', apron: '#c8202a',
 })
+
+// other diners, so the room feels alive
+const DINERS = [
+  { x: -4.5, z: -4.9, heading: Math.PI, o: { skin: '#9a6444', hair: '#2a1a12', hairStyle: 'short', top: '#8a1e2c', pants: '#2a3350' } },
+  { x: -4.5, z: -6.5, heading: 0, o: { skin: '#c48d68', hair: '#1c120c', hairStyle: 'bun', top: '#f2a3b8', sleeves: 'short', pants: '#3a3f5a' } },
+  { x: -2.0, z: -6.5, heading: 0, o: { skin: '#8a5a3c', hair: '#151010', hairStyle: 'swoop', top: '#1f8a7a', pants: '#2b2b2b' } },
+  { x: -4.5, z: -3.95, heading: 0, o: { skin: '#b3805c', hair: '#3b2417', hairStyle: 'short', top: '#b9a6e0', pants: '#4a4a52', beard: true } },
+].map((d, i) => {
+  const h = new Human({ shoes: '#f0f0f0', sole: '#ffffff', ...d.o })
+  h.place(d.x, d.z, d.heading)
+  scene.add(h.root)
+  return { ...d, h, seed: i * 1.9 }
+})
+// a pizza already on the couple's table
+const tablePizza = buildPizza(W.doughMat)
+tablePizza.setState({ press: 1, stretch: 1, sauce: 1, cheese: 1, basil: 1, bake: 1, slice: 1 })
+tablePizza.group.position.set(-4.5, LAYOUT.table.h + 0.012, -5.7)
+scene.add(tablePizza.group)
+{
+  const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.012, 40), W.mat.brushed)
+  tray.position.set(-4.5, LAYOUT.table.h + 0.006, -5.7)
+  scene.add(tray)
+}
+function updateDiners(time) {
+  for (const d of DINERS) {
+    const t = time + d.seed
+    const talk = Math.sin(t * 0.7) > 0.2 ? 1 : 0
+    const gest = Math.max(0, Math.sin(t * 1.3)) * talk
+    d.h.apply(
+      over(SIT, {
+        lShoulderX: -0.5, rShoulderX: -0.55 - gest * 0.35, lElbowX: -1.0, rElbowX: -0.9 - gest * 0.5,
+        lShoulderZ: 0.16, rShoulderZ: -0.2, lHandY: -1.2, rHandY: 1.2,
+        headX: 0.05 + Math.sin(t * 2.1) * 0.04 * talk, headY: Math.sin(t * 0.4) * 0.25, spineX: 0.08 + Math.sin(t * 0.9) * 0.03,
+      }),
+    )
+  }
+}
 scene.add(customer.root, waiter.root, chef.root)
 // Mixamo characters replace the mannequins when their files are present (public/characters/)
 let avatars = {}
@@ -172,6 +211,7 @@ const MENU_HELD = { pos: v3(-2.0, 0.97, -2.8), rotX: -0.5 }
 // the timeline
 function update(u, time) {
   lastU = u
+  updateDiners(time)
   // ---- door ----
   const s0 = seg(u, 0)
   const s1 = seg(u, 1)
@@ -500,8 +540,8 @@ const tmp = new THREE.Vector3()
 // ---------------------------------------------------------------------------
 // camera rail
 const CAM = [
-  [0.0, [-2.4, 1.6, 7.4], [-3.4, 1.25, 1.8]],
-  [0.3, [-2.0, 1.55, 4.4], [-3.5, 1.2, 0.6]],
+  [0.0, [-2.1, 1.75, 8.4], [-2.0, 2.0, 0.0]],
+  [0.3, [-2.0, 1.6, 4.6], [-3.3, 1.35, 0.6]],
   [0.55, [-2.3, 1.62, 2.6], [-3.6, 1.15, -0.2]],
   [0.82, [-3.0, 1.66, 1.6], [-3.3, 1.1, -1.4]],
   [1.0, [-3.5, 1.68, 0.6], [-3.0, 1.05, -2.0]],

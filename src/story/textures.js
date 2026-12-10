@@ -413,3 +413,244 @@ export function liveScreen(w, h, draw) {
     },
   }
 }
+
+// ---- bright "pizza restaurant" look --------------------------------------
+
+export function stoneTile() {
+  const [c, g] = canvas(1024, 1024)
+  const s = 256
+  for (let y = 0; y < 1024; y += s)
+    for (let x = 0; x < 1024; x += s) {
+      const v = rr(176, 194)
+      g.fillStyle = `rgb(${v},${v - 4},${v - 8})`
+      g.fillRect(x, y, s, s)
+      // soft cloudy stone variation
+      for (let i = 0; i < 14; i++) {
+        g.fillStyle = rnd() > 0.5 ? 'rgba(255,250,240,0.06)' : 'rgba(90,80,70,0.05)'
+        g.beginPath()
+        g.ellipse(x + rr(0, s), y + rr(0, s), rr(20, 90), rr(10, 50), rr(0, 3), 0, Math.PI * 2)
+        g.fill()
+      }
+      g.fillStyle = 'rgba(70,62,55,0.55)'
+      g.fillRect(x, y, s, 3)
+      g.fillRect(x, y, 3, s)
+    }
+  return tex(c, { repeat: [5, 4] })
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath()
+  g.moveTo(x + r, y)
+  g.arcTo(x + w, y, x + w, y + h, r)
+  g.arcTo(x + w, y + h, x, y + h, r)
+  g.arcTo(x, y + h, x, y, r)
+  g.arcTo(x, y, x + w, y, r)
+  g.closePath()
+}
+
+// cartoon pizza slice, point down-left like the mural in the reference
+function slice(g, cx, cy, size, rot = 0) {
+  g.save()
+  g.translate(cx, cy)
+  g.rotate(rot)
+  const s = size
+  g.lineJoin = 'round'
+  // cheese triangle
+  g.beginPath()
+  g.moveTo(0, s * 0.62)
+  g.lineTo(-s * 0.42, -s * 0.38)
+  g.quadraticCurveTo(0, -s * 0.5, s * 0.42, -s * 0.38)
+  g.closePath()
+  g.fillStyle = '#ffd23f'
+  g.fill()
+  g.lineWidth = s * 0.03
+  g.strokeStyle = '#e59a1c'
+  g.stroke()
+  // crust
+  g.beginPath()
+  g.moveTo(-s * 0.46, -s * 0.36)
+  g.quadraticCurveTo(0, -s * 0.56, s * 0.46, -s * 0.36)
+  g.lineWidth = s * 0.12
+  g.strokeStyle = '#d9913a'
+  g.lineCap = 'round'
+  g.stroke()
+  // pepperoni + basil
+  for (const [px, py, r] of [[-0.12, -0.2, 0.08], [0.14, -0.18, 0.07], [0.0, 0.05, 0.075], [-0.1, 0.25, 0.055], [0.11, 0.15, 0.05]]) {
+    g.fillStyle = '#d8342a'
+    g.beginPath()
+    g.arc(px * s, py * s, r * s, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.25)'
+    g.beginPath()
+    g.arc(px * s - r * s * 0.3, py * s - r * s * 0.3, r * s * 0.3, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.fillStyle = '#3f9b3a'
+  g.beginPath()
+  g.ellipse(s * 0.18, s * 0.0, s * 0.06, s * 0.03, 0.6, 0, Math.PI * 2)
+  g.fill()
+  g.restore()
+}
+
+export function pizzaSign() {
+  const [c, g] = canvas(2048, 512)
+  g.clearRect(0, 0, 2048, 512)
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  // neon red bars either side
+  for (const x of [170, 1530]) {
+    for (const y of [190, 270]) {
+      g.shadowColor = '#ff2a2a'
+      g.shadowBlur = 30
+      g.fillStyle = '#ff6b5a'
+      roundRect(g, x, y, 340, 20, 10)
+      g.fill()
+    }
+  }
+  g.shadowColor = '#ffffff'
+  g.shadowBlur = 24
+  g.fillStyle = '#ffffff'
+  g.font = 'italic 800 230px "Trebuchet MS", "Arial Rounded MT Bold", system-ui, sans-serif'
+  g.fillText('Pizza', 930, 190)
+  g.font = '700 108px "Trebuchet MS", "Arial Rounded MT Bold", system-ui, sans-serif'
+  g.fillText('Restaurant', 930, 390)
+  g.shadowBlur = 0
+  slice(g, 1400, 230, 280, -0.5)
+  const t = tex(c)
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+  return t
+}
+
+export function moodMural() {
+  const [c, g] = canvas(1024, 640)
+  g.fillStyle = '#3a2f2c'
+  g.fillRect(0, 0, 1024, 640)
+  grain(g, 1024, 640, 10, 0)
+  g.textAlign = 'left'
+  g.textBaseline = 'middle'
+  g.font = 'italic 800 104px "Trebuchet MS", system-ui, sans-serif'
+  g.fillStyle = '#f6ead6'
+  g.fillText('Good', 120, 170)
+  g.fillStyle = '#ffc83d'
+  g.fillText('Pizza', 170, 300)
+  g.fillStyle = '#f6ead6'
+  g.fillText('Good Mood', 90, 440)
+  // little sparkle strokes
+  g.strokeStyle = '#ffc83d'
+  g.lineWidth = 7
+  g.lineCap = 'round'
+  for (const [x, y, a] of [[80, 130, -0.6], [70, 175, 0], [85, 220, 0.6], [520, 410, -0.4], [530, 470, 0.4]]) {
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x - Math.cos(a) * 34, y + Math.sin(a) * 34)
+    g.stroke()
+  }
+  g.beginPath()
+  g.moveTo(140, 520)
+  g.quadraticCurveTo(320, 560, 480, 505)
+  g.stroke()
+  slice(g, 760, 300, 340, -0.75)
+  return tex(c)
+}
+
+export function menuBoard() {
+  const [c, g] = canvas(1024, 576)
+  const grd = g.createLinearGradient(0, 0, 0, 576)
+  grd.addColorStop(0, '#1c2444')
+  grd.addColorStop(1, '#121831')
+  g.fillStyle = grd
+  g.fillRect(0, 0, 1024, 576)
+  g.fillStyle = '#ffffff'
+  g.font = '800 72px "Trebuchet MS", system-ui, sans-serif'
+  g.textBaseline = 'middle'
+  g.fillText('Our Menu', 60, 90)
+  const items = [['Margherita Pizza', '₹349'], ['Paneer Tikka Pizza', '₹449'], ['Veggie Delight', '₹399'], ['Chettinad Chicken', '₹499']]
+  g.font = '700 48px "Trebuchet MS", system-ui, sans-serif'
+  items.forEach(([n, p], i) => {
+    const y = 210 + i * 92
+    g.fillStyle = '#ffffff'
+    g.textAlign = 'left'
+    g.fillText(n, 60, y)
+    g.fillStyle = '#ffd23f'
+    g.textAlign = 'right'
+    g.fillText(p, 964, y)
+  })
+  return tex(c)
+}
+
+export function pizzaPhoto() {
+  const [c, g] = canvas(1024, 576)
+  const grd = g.createRadialGradient(512, 288, 40, 512, 288, 600)
+  grd.addColorStop(0, '#5a3a26')
+  grd.addColorStop(1, '#1d120c')
+  g.fillStyle = grd
+  g.fillRect(0, 0, 1024, 576)
+  // whole pizza seen from above
+  const cx = 560
+  const cy = 300
+  g.fillStyle = '#d59545'
+  g.beginPath()
+  g.arc(cx, cy, 250, 0, Math.PI * 2)
+  g.fill()
+  g.fillStyle = '#c4361f'
+  g.beginPath()
+  g.arc(cx, cy, 215, 0, Math.PI * 2)
+  g.fill()
+  g.fillStyle = '#ffd86a'
+  g.beginPath()
+  g.arc(cx, cy, 205, 0, Math.PI * 2)
+  g.fill()
+  for (let i = 0; i < 26; i++) {
+    const a = rr(0, Math.PI * 2)
+    const r = rr(20, 180)
+    g.fillStyle = '#c82d22'
+    g.beginPath()
+    g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, rr(18, 26), 0, Math.PI * 2)
+    g.fill()
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = rr(0, Math.PI * 2)
+    const r = rr(20, 170)
+    g.fillStyle = '#3f9b3a'
+    g.beginPath()
+    g.ellipse(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 16, 8, a, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.strokeStyle = 'rgba(120,60,20,0.6)'
+  g.lineWidth = 4
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI
+    g.beginPath()
+    g.moveTo(cx + Math.cos(a) * 250, cy + Math.sin(a) * 250)
+    g.lineTo(cx - Math.cos(a) * 250, cy - Math.sin(a) * 250)
+    g.stroke()
+  }
+  return tex(c)
+}
+
+export function lifeIsBetter() {
+  const [c, g] = canvas(512, 1024)
+  woodGrain(g, 0, 0, 512, 1024, '#c98b4f', '#7a4a22', true)
+  for (let x = 0; x < 512; x += 64) {
+    g.fillStyle = 'rgba(60,30,10,0.35)'
+    g.fillRect(x, 0, 3, 1024)
+  }
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = 'italic 800 92px "Trebuchet MS", system-ui, sans-serif'
+  g.fillStyle = '#fff6e6'
+  g.fillText('Life', 256, 250)
+  g.fillText('is better', 256, 360)
+  g.fillText('with', 256, 470)
+  g.fillStyle = '#ffd23f'
+  g.font = 'italic 800 150px "Trebuchet MS", system-ui, sans-serif'
+  g.fillText('Pizza', 256, 610)
+  g.strokeStyle = '#ffd23f'
+  g.lineWidth = 12
+  g.lineCap = 'round'
+  g.beginPath()
+  g.moveTo(110, 700)
+  g.quadraticCurveTo(260, 740, 420, 690)
+  g.stroke()
+  return tex(c, { repeat: [1, 1] })
+}
