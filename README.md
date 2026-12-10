@@ -6,7 +6,7 @@ A page for a fictional pizzeria in Adyar, Chennai, built with Vite + React, Reac
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # story: http://localhost:5173  ·  pizza site: http://localhost:5173/order/
 npm run build      # dist/ = prerendered index.html + robots.txt + sitemap.xml + llms.txt
 npm run preview
 ```
@@ -41,7 +41,9 @@ VITE_SITE_URL=https://your-domain.com npm run build
 | Cheese shader: fbm blobs on sauce that melt together and brown as it bakes | `cheeseMaterial` in `Scene.jsx` |
 | Steam: domain-warped noise on stacked instanced layers rising toward the camera | `Steam` in `Scene.jsx` |
 
-## Scroll story: `/story.html`
+## Scroll story: the home page (`/`)
+
+The site opens on the scroll story (`index.html`). The pizza builder, menu, hours and FAQ are at `/order/` (`order/index.html`, prerendered there). `vercel.json` redirects the old `/story.html` address to `/`.
 
 An evening at Forno Adyar told in ten scroll steps, in one continuous three.js scene (no image or model files: every texture is drawn on a canvas at load).
 
@@ -58,7 +60,7 @@ An evening at Forno Adyar told in ten scroll steps, in one continuous three.js s
 
 **Realistic people:** drop Mixamo characters into `public/characters/` (see the README there) and they replace the mannequins: the story retargets its poses onto the Mixamo skeleton in `src/story/avatars.js`, with an optional mocap walk cycle.
 
-Every frame is a pure function of the scroll position, so scrolling up plays the story backwards. Add `?u=4.5` to the URL to jump to a moment (u runs from 0 to 10).
+Every frame is a pure function of the scroll position, so scrolling up plays the story backwards. Add `?u=4.5` to the home page URL to jump to a moment (u runs from 0 to 10).
 
 | Part | File |
 | --- | --- |

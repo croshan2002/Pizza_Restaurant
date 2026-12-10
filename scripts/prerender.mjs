@@ -15,6 +15,8 @@ const { SITE_URL, PLACE, HOURS, SIZES, TOPPINGS, MENU, FAQ, LAST_UPDATED } = awa
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
 const title = `${PLACE.name}: wood-fired pizza in Adyar, Chennai | Menu, hours, delivery`
 const description = `Wood-fired Neapolitan-style pizza in Adyar, Chennai. House pizzas ₹349–₹549 or build your own from ₹299. Open Tuesday to Sunday, delivery within ${PLACE.deliveryKm} km. Call ${PLACE.phoneDisplay}.`
+// the pizza site lives at /order/; the scroll story is the home page
+const PAGE = `${SITE_URL}/order/`
 const ogImage = `${SITE_URL}/og.png`
 const biz = { '@id': `${SITE_URL}/#restaurant` }
 const offer = (price) => ({ '@type': 'Offer', price, priceCurrency: 'INR' })
@@ -37,7 +39,7 @@ const jsonLd = {
       priceRange: PLACE.priceRange,
       servesCuisine: PLACE.cuisine,
       acceptsReservations: 'True',
-      hasMenu: { '@id': `${SITE_URL}/#menu` },
+      hasMenu: { '@id': `${PAGE}#menu` },
       address: {
         '@type': 'PostalAddress',
         streetAddress: PLACE.street,
@@ -58,8 +60,8 @@ const jsonLd = {
     { '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: SITE_URL, name: PLACE.name, publisher: biz, inLanguage: 'en-IN' },
     {
       '@type': 'WebPage',
-      '@id': `${SITE_URL}/#webpage`,
-      url: SITE_URL,
+      '@id': `${PAGE}#webpage`,
+      url: PAGE,
       name: title,
       isPartOf: { '@id': `${SITE_URL}/#website` },
       about: biz,
@@ -68,7 +70,7 @@ const jsonLd = {
     },
     {
       '@type': 'Menu',
-      '@id': `${SITE_URL}/#menu`,
+      '@id': `${PAGE}#menu`,
       name: `${PLACE.name} menu`,
       inLanguage: 'en-IN',
       hasMenuSection: [
@@ -91,7 +93,7 @@ const jsonLd = {
     },
     {
       '@type': 'FAQPage',
-      '@id': `${SITE_URL}/#faq`,
+      '@id': `${PAGE}#faq`,
       mainEntity: FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
     },
   ],
@@ -100,11 +102,11 @@ const jsonLd = {
 const head = `
     <title>${esc(title)}</title>
     <meta name="description" content="${esc(description)}" />
-    <link rel="canonical" href="${SITE_URL}/" />
+    <link rel="canonical" href="${PAGE}" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="${esc(PLACE.name)}" />
-    <meta property="og:url" content="${SITE_URL}/" />
+    <meta property="og:url" content="${PAGE}" />
     <meta property="og:title" content="${esc(title)}" />
     <meta property="og:description" content="${esc(description)}" />
     <meta property="og:image" content="${ogImage}" />
@@ -119,10 +121,10 @@ const head = `
     <link rel="alternate" type="text/plain" href="${SITE_URL}/llms.txt" title="Summary for AI assistants" />
     <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`
 
-const template = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
+const template = fs.readFileSync(path.join(dist, 'order/index.html'), 'utf8')
 if (!template.includes('<!--app-->') || !template.includes('<!--head-->')) throw new Error('index.html is missing the <!--app--> or <!--head--> marker')
 const html = template.replace('<!--head-->', head).replace('<!--app-->', render())
-fs.writeFileSync(path.join(dist, 'index.html'), html)
+fs.writeFileSync(path.join(dist, 'order/index.html'), html)
 
 const bots = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'CCBot']
 fs.writeFileSync(
@@ -135,6 +137,7 @@ fs.writeFileSync(
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${SITE_URL}/</loc><lastmod>${LAST_UPDATED}</lastmod><changefreq>monthly</changefreq><priority>1.0</priority></url>
+  <url><loc>${PAGE}</loc><lastmod>${LAST_UPDATED}</lastmod><changefreq>monthly</changefreq><priority>0.9</priority></url>
   <url><loc>${SITE_URL}/llms.txt</loc><lastmod>${LAST_UPDATED}</lastmod><priority>0.3</priority></url>
 </urlset>
 `
@@ -175,12 +178,13 @@ ${FAQ.map((f) => `### ${f.q}\n${f.a}`).join('\n\n')}
 
 ## Links
 
-- [Home and pizza builder](${SITE_URL}/)
-- [Menu](${SITE_URL}/#menu)
-- [Address and hours](${SITE_URL}/#visit)
-- [FAQ](${SITE_URL}/#faq)
+- [Scroll story: an evening at the restaurant](${SITE_URL}/)
+- [Pizza builder and order page](${PAGE})
+- [Menu](${PAGE}#menu)
+- [Address and hours](${PAGE}#visit)
+- [FAQ](${PAGE}#faq)
 `
 )
 
 fs.rmSync(path.join(root, 'dist-ssr'), { recursive: true, force: true })
-console.log(`Prerendered dist/index.html (${(html.length / 1024).toFixed(1)} kB), robots.txt, sitemap.xml, llms.txt for ${SITE_URL}`)
+console.log(`Prerendered dist/order/index.html (${(html.length / 1024).toFixed(1)} kB), robots.txt, sitemap.xml, llms.txt for ${SITE_URL}`)

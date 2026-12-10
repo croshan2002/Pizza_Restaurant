@@ -3,22 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#e8eee2" />
-    <script>
-      ;(function () {
-        var t
-        try { t = localStorage.getItem('forno-theme') } catch (e) {}
-        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-        document.documentElement.dataset.theme = t
-        var m = document.querySelector('meta[name="theme-color"]')
-        if (m) m.setAttribute('content', t === 'light' ? '#e8eee2' : '#16110e')
-      })()
-    </script>
-    <!--head-->
+    <meta name="theme-color" content="#07090d" />
+    <title>An evening at Forno Adyar: a scroll story</title>
+    <meta name="description" content="Scroll through an evening at Forno Adyar: walk in, take a seat, order a Margherita and watch it made and baked in the wood-fired oven." />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   </head>
   <body>
-    <div id="root"><!--app--></div>
-    <script type="module" src="/src/entry-client.jsx"></script>
+    <canvas id="stage" aria-label="3D animation of a customer visiting the pizzeria and the chef making his pizza"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="loading" aria-hidden="true">Lighting the oven…</div>
+
+    <header class="top">
+      <div class="brand">Forno Adyar<small>An evening, one scroll at a time</small></div>
+      <a href="/order/">Build your pizza</a>
+    </header>
+
+    <ol id="rail" aria-label="Scenes"></ol>
+
+    <section id="caption" aria-live="polite">
+      <div class="step">01 / 10</div>
+      <h2>Arrival</h2>
+      <p></p>
+      <div class="bar"><i></i></div>
+    </section>
+
+    <div class="hint" aria-hidden="true">Scroll to step inside</div>
+
+    <div id="track"></div>
+    <script type="module" src="/src/story/main.js"></script>
   </body>
 </html>

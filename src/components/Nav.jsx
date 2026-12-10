@@ -28,7 +28,7 @@ export default function Nav({ onToggleTheme, theme }) {
             {l}
           </a>
         ))}
-        <a href="/story.html">Story</a>
+        <a href="/">Story</a>
       </nav>
       <div className="nav__end">
         {/* Icon is driven by [data-theme] in CSS, so it is right on first paint. */}

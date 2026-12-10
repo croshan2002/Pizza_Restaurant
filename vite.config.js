@@ -4,14 +4,14 @@ import { resolve } from 'node:path'
 
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
-  // the client build has two pages: the site and the scroll story
+  // two pages: the scroll story is the home page (/), the pizza site is /order/
   build: isSsrBuild
     ? {}
     : {
         rollupOptions: {
           input: {
-            main: resolve(import.meta.dirname, 'index.html'),
-            story: resolve(import.meta.dirname, 'story.html'),
+            story: resolve(import.meta.dirname, 'index.html'),
+            order: resolve(import.meta.dirname, 'order/index.html'),
           },
         },
       },
