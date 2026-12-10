@@ -41,6 +41,33 @@ VITE_SITE_URL=https://your-domain.com npm run build
 | Cheese shader: fbm blobs on sauce that melt together and brown as it bakes | `cheeseMaterial` in `Scene.jsx` |
 | Steam: domain-warped noise on stacked instanced layers rising toward the camera | `Steam` in `Scene.jsx` |
 
+## Scroll story: `/story.html`
+
+An evening at Forno Adyar told in ten scroll steps, in one continuous three.js scene (no image or model files: every texture is drawn on a canvas at load).
+
+1. Arrival: the customer walks up and pushes the door open
+2. Finding a table
+3. Taking a seat (and drawing the chair in)
+4. Reading the menu
+5. Placing the order with the server on her tablet
+6. Token 27 appears on the order board
+7. The chef presses and stretches the dough
+8. Sauce, fior di latte, basil, onto the peel
+9. Into the wood-fired oven, turned once, retrieved
+10. Sliced on the pass, bell rung: token 27 moves to *Ready to serve*
+
+Every frame is a pure function of the scroll position, so scrolling up plays the story backwards. Add `?u=4.5` to the URL to jump to a moment (u runs from 0 to 10).
+
+| Part | File |
+| --- | --- |
+| Scene steps and captions | `src/story/scenes.js` |
+| Timeline, camera rail, scroll smoothing | `src/story/main.js` |
+| Jointed people and the pose/walk system | `src/story/human.js` |
+| Street, dining room, counter, oven, kitchen | `src/story/world.js` |
+| Pizza stages (ball → stretched → sauced → baked → sliced) | `src/story/pizza.js` |
+| Order board and tablet screens | `src/story/screens.js` |
+| Procedural textures | `src/story/textures.js` |
+
 ## SEO / AEO / GEO
 
 | Item | Where |
